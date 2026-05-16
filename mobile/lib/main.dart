@@ -44,9 +44,9 @@ class SpotListScreen extends ConsumerWidget {
             return ListTile(
               title: Text(meta.spotId),
               subtitle: Text(
-                '${spot.strategies.length} infoset / '
+                '${spot.strategies.length} 情報集合 / '
                 'EV=${meta.hasTotalEv() ? meta.totalEv.toStringAsFixed(3) : "—"} / '
-                'iter=${meta.iterations}',
+                '${meta.iterations} 反復',
               ),
               trailing: const Icon(Icons.chevron_right),
               onTap: () {
@@ -132,7 +132,7 @@ class _SpotDetailScreenState extends State<SpotDetailScreen> {
             _legend(rootLabels, colors),
             const SizedBox(height: 8),
             Text(
-              'OOP ルート (${rootStrategies.length} combo) の混合戦略',
+              'OOP ルート (${rootStrategies.length} コンボ) の混合戦略',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -171,15 +171,15 @@ class _SpotDetailScreenState extends State<SpotDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Board: $boardStr'),
-            Text('Pot: ${meta.pot}  Stack: ${meta.oopStack}'),
-            Text('OOP range: ${meta.oopRangeText}'),
-            Text('IP range:  ${meta.ipRangeText}'),
-            Text('Actions: ${meta.actionLabels.join(", ")}'),
+            Text('ボード: $boardStr'),
+            Text('ポット: ${meta.pot}  スタック: ${meta.oopStack}'),
+            Text('OOP レンジ: ${meta.oopRangeText}'),
+            Text('IP レンジ:  ${meta.ipRangeText}'),
+            Text('アクション: ${meta.actionLabels.join(", ")}'),
             Text(
-                'Schema v${meta.schemaVersion}  Iter: ${meta.iterations}'),
+                'スキーマ v${meta.schemaVersion}  反復: ${meta.iterations}'),
             if (meta.hasTotalEv())
-              Text('Total EV: ${meta.totalEv.toStringAsFixed(3)}'),
+              Text('EV 合計: ${meta.totalEv.toStringAsFixed(3)}'),
           ],
         ),
       ),
