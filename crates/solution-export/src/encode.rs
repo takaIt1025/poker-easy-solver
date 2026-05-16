@@ -1,10 +1,12 @@
 //! `NLHERangeCFRTrainer` の学習結果を `SpotSolution` protobuf に詰める。
 
 use game_nlhe::{Action, BetSize};
-use nlhe_solver::range_cfr::{NLHERangeCFRTrainer, NLHECFRNode};
+use nlhe_solver::range_cfr::{NLHECFRNode, NLHERangeCFRTrainer};
 use sha2::{Digest, Sha256};
 
-use crate::proto::{InfosetStrategy, RangeVector, SpotMeta, SpotSolution};
+use crate::proto::{
+    ActionKind, ActionPath, InfosetStrategy, RangeVector, SpotBundle, SpotMeta, SpotSolution,
+};
 use crate::SCHEMA_VERSION;
 
 /// エクスポート時に外部から指定するメタ情報。
@@ -12,10 +14,28 @@ pub struct SpotExportParams {
     pub spot_id: String,
     pub oop_range_text: String,
     pub ip_range_text: String,
+    /// 学習時の反復回数 (品質指標として meta に載せる)。
+    pub iterations: u32,
+    /// 任意: スポット全体の OOP EV (chips)。`trainer.expected_value()` を呼ぶと取れる。
+    pub total_ev: Option<f32>,
+    /// 任意: exploitability (BR ベース均衡品質)。NLHE 用関数が用意できたら埋める。
+    pub exploitability: Option<f32>,
+}
+
+impl Default for SpotExportParams {
+    fn default() -> Self {
+        Self {
+            spot_id: String::new(),
+            oop_range_text: String::new(),
+            ip_range_text: String::new(),
+            iterations: 0,
+            total_ev: None,
+            exploitability: None,
+        }
+    }
 }
 
 /// `Action` を `SpotMeta.action_labels` で使う短い文字列に変換する。
-/// `range_cfr.rs` 内部のキー化と整合する形にする。
 pub fn action_label(a: &Action) -> String {
     match a {
         Action::Check => "Check".to_string(),
@@ -29,12 +49,53 @@ pub fn action_label(a: &Action) -> String {
     }
 }
 
-/// ルート (history=[]) の合法アクションを使い、SpotMeta に載せるラベル列を構築する。
-/// Phase 3 段階ではアクション集合がノード間で変わるため、**現状はルートのラベルだけ**
-/// メタに記録する (Flutter 側で各ノードの history からアクション列を再導出する設計)。
+/// `Action` を protobuf の `ActionKind` enum に変換する。
+pub fn action_to_kind(a: &Action) -> ActionKind {
+    match a {
+        Action::Check => ActionKind::ActionCheck,
+        Action::Fold => ActionKind::ActionFold,
+        Action::Call => ActionKind::ActionCall,
+        Action::Bet(BetSize::Pot33) => ActionKind::ActionBet33,
+        Action::Bet(BetSize::Pot75) => ActionKind::ActionBet75,
+        Action::Bet(BetSize::Pot150) => ActionKind::ActionBet150,
+        Action::Raise => ActionKind::ActionRaise,
+        Action::AllIn => ActionKind::ActionAllin,
+    }
+}
+
+/// Rust `format!("{:?}", &Vec<Action>)` の出力を Action 列に逆パースする。
 ///
-/// 将来的に「ノードごとに異なるアクション集合」を保持したくなったら、
-/// InfosetStrategy に `action_labels` を per-row で持たせる拡張を検討する。
+/// 入力例:
+/// - `"[]"` → `[]`
+/// - `"[Check]"` → `[Check]`
+/// - `"[Check, Bet(Pot75)]"` → `[Check, Bet(Pot75)]`
+///
+/// このフォーマットは `range_cfr.rs` 内のノードキー化と一致している (`format!("{:?}", history)`)。
+/// schema が `Vec<Action>::fmt::Debug` の出力に依存している点に注意。
+pub fn parse_history_string(s: &str) -> Vec<Action> {
+    let trimmed = s.trim_start_matches('[').trim_end_matches(']').trim();
+    if trimmed.is_empty() {
+        return vec![];
+    }
+    trimmed
+        .split(", ")
+        .map(|tok| match tok {
+            "Check" => Action::Check,
+            "Fold" => Action::Fold,
+            "Call" => Action::Call,
+            "Bet(Pot33)" => Action::Bet(BetSize::Pot33),
+            "Bet(Pot75)" => Action::Bet(BetSize::Pot75),
+            "Bet(Pot150)" => Action::Bet(BetSize::Pot150),
+            "Raise" => Action::Raise,
+            "AllIn" => Action::AllIn,
+            other => panic!("unknown action token in history: {other:?}"),
+        })
+        .collect()
+}
+
+/// ルート (history=[]) の合法アクションを使い、SpotMeta に載せるラベル列を構築する。
+/// ノードごとに legal_actions が異なるので、各 InfosetStrategy の probs 長は
+/// `action_path` 由来の legal_actions で再導出する設計。
 fn root_action_labels(trainer: &NLHERangeCFRTrainer) -> Vec<String> {
     trainer
         .postflop
@@ -51,6 +112,11 @@ fn extract_infoset_strategies(
     node: &NLHECFRNode,
     active: &[(usize, u64)],
 ) -> Vec<InfosetStrategy> {
+    let parsed = parse_history_string(history_key);
+    let action_path = ActionPath {
+        actions: parsed.iter().map(|a| action_to_kind(a) as i32).collect(),
+    };
+
     active
         .iter()
         .map(|&(combo_idx, _)| {
@@ -64,6 +130,8 @@ fn extract_infoset_strategies(
                 history: history_key.to_string(),
                 combo_idx: combo_idx as u32,
                 probs,
+                action_path: Some(action_path.clone()),
+                ev: None,
             }
         })
         .collect()
@@ -76,7 +144,6 @@ pub fn encode_spot_solution(
 ) -> SpotSolution {
     let action_labels = root_action_labels(trainer);
 
-    // OOP / IP の全ノードを history キー順で並べてフラット化
     let active_oop = trainer.active_oop_combos().to_vec();
     let active_ip = trainer.active_ip_combos().to_vec();
 
@@ -109,7 +176,6 @@ pub fn encode_spot_solution(
         .map(|&w| w as f32)
         .collect();
 
-    // 戦略バイト列の SHA256 を計算 (改竄/破損検出用)
     let checksum = strategies_checksum(&strategies);
 
     let board: Vec<u32> = trainer.board.iter().map(|c| c.0 as u32).collect();
@@ -126,6 +192,9 @@ pub fn encode_spot_solution(
         ip_range_text: params.ip_range_text,
         schema_version: SCHEMA_VERSION,
         checksum,
+        iterations: params.iterations,
+        total_ev: params.total_ev,
+        exploitability: params.exploitability,
     };
 
     SpotSolution {
@@ -140,7 +209,17 @@ pub fn encode_spot_solution(
     }
 }
 
+/// 複数の `SpotSolution` を 1 つの `SpotBundle` にまとめる。
+/// Phase 4 の初期バンドル (20-30 スポット) を 1 ファイルで配布する想定。
+pub fn encode_bundle(spots: Vec<SpotSolution>) -> SpotBundle {
+    SpotBundle {
+        schema_version: SCHEMA_VERSION,
+        spots,
+    }
+}
+
 /// 戦略配列の SHA256 (player + history + combo_idx + probs を順に hasher に流す)。
+/// action_path や ev は checksum 対象に含めない (副次情報のため)。
 pub fn strategies_checksum(strategies: &[InfosetStrategy]) -> Vec<u8> {
     let mut hasher = Sha256::new();
     for s in strategies {
@@ -155,4 +234,38 @@ pub fn strategies_checksum(strategies: &[InfosetStrategy]) -> Vec<u8> {
         hasher.update(b"\n");
     }
     hasher.finalize().to_vec()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_empty_history() {
+        assert_eq!(parse_history_string("[]"), vec![]);
+    }
+
+    #[test]
+    fn parse_single_action() {
+        assert_eq!(parse_history_string("[Check]"), vec![Action::Check]);
+    }
+
+    #[test]
+    fn parse_multi_action_with_bet() {
+        let parsed = parse_history_string("[Check, Bet(Pot75), AllIn]");
+        assert_eq!(
+            parsed,
+            vec![Action::Check, Action::Bet(BetSize::Pot75), Action::AllIn]
+        );
+    }
+
+    #[test]
+    fn action_to_kind_roundtrip_basic() {
+        assert_eq!(action_to_kind(&Action::Check), ActionKind::ActionCheck);
+        assert_eq!(
+            action_to_kind(&Action::Bet(BetSize::Pot150)),
+            ActionKind::ActionBet150
+        );
+        assert_eq!(action_to_kind(&Action::AllIn), ActionKind::ActionAllin);
+    }
 }

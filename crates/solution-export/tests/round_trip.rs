@@ -8,8 +8,8 @@ use eval::{Card, Range};
 use game_nlhe::{GameConfig, PostflopGame};
 use nlhe_solver::range_cfr::NLHERangeCFRTrainer;
 use solution_export::{
-    encode_spot_solution, read_spot_solution, verify_checksum, write_spot_solution,
-    SpotExportParams, SCHEMA_VERSION,
+    encode_bundle, encode_spot_solution, read_spot_bundle, read_spot_solution, verify_checksum,
+    write_spot_bundle, write_spot_solution, ActionKind, SpotExportParams, SCHEMA_VERSION,
 };
 
 fn make_trainer() -> NLHERangeCFRTrainer {
@@ -36,6 +36,8 @@ fn export_params() -> SpotExportParams {
         spot_id: "test_aa_vs_kk".to_string(),
         oop_range_text: "AA".to_string(),
         ip_range_text: "KK".to_string(),
+        iterations: 50,
+        ..Default::default()
     }
 }
 
@@ -113,6 +115,87 @@ fn checksum_validates_after_roundtrip() {
         verify_checksum(&restored),
         "checksum should validate on freshly round-tripped solution"
     );
+}
+
+#[test]
+fn root_infoset_has_empty_action_path() {
+    let mut trainer = make_trainer();
+    trainer.train(50);
+
+    let solution = encode_spot_solution(&trainer, export_params());
+    let root = solution
+        .strategies
+        .iter()
+        .find(|s| s.history == "[]")
+        .expect("root must exist");
+
+    let path = root.action_path.as_ref().expect("action_path must be set");
+    assert!(path.actions.is_empty(), "root path is empty");
+}
+
+#[test]
+fn non_root_infoset_has_structured_action_path() {
+    let mut trainer = make_trainer();
+    trainer.train(50);
+
+    let solution = encode_spot_solution(&trainer, export_params());
+    // OOP が Check した直後の IP ノードを探す: history == "[Check]"
+    let after_check = solution
+        .strategies
+        .iter()
+        .find(|s| s.history == "[Check]")
+        .expect("[Check] node must exist after training");
+
+    let path = after_check
+        .action_path
+        .as_ref()
+        .expect("action_path must be set");
+    assert_eq!(path.actions.len(), 1, "[Check] has one action");
+    assert_eq!(path.actions[0], ActionKind::ActionCheck as i32);
+}
+
+#[test]
+fn meta_preserves_iterations_and_ev() {
+    let mut trainer = make_trainer();
+    trainer.train(50);
+
+    let params = SpotExportParams {
+        spot_id: "test".into(),
+        oop_range_text: "AA".into(),
+        ip_range_text: "KK".into(),
+        iterations: 50,
+        total_ev: Some(5.5),
+        exploitability: Some(0.123),
+        ..Default::default()
+    };
+    let solution = encode_spot_solution(&trainer, params);
+
+    let tmp = tempfile::NamedTempFile::new().unwrap();
+    write_spot_solution(&solution, tmp.path()).unwrap();
+    let restored = read_spot_solution(tmp.path()).unwrap();
+
+    let meta = restored.meta.as_ref().unwrap();
+    assert_eq!(meta.iterations, 50);
+    assert_eq!(meta.total_ev, Some(5.5));
+    assert_eq!(meta.exploitability, Some(0.123));
+}
+
+#[test]
+fn bundle_round_trip_preserves_multi_spots() {
+    let mut trainer = make_trainer();
+    trainer.train(50);
+
+    let s1 = encode_spot_solution(&trainer, export_params());
+    let s2 = encode_spot_solution(&trainer, export_params());
+    let bundle = encode_bundle(vec![s1, s2]);
+
+    let tmp = tempfile::NamedTempFile::new().unwrap();
+    write_spot_bundle(&bundle, tmp.path()).unwrap();
+    let restored = read_spot_bundle(tmp.path()).unwrap();
+
+    assert_eq!(restored.spots.len(), 2);
+    assert_eq!(restored.schema_version, SCHEMA_VERSION);
+    assert_eq!(restored.spots[0], bundle.spots[0]);
 }
 
 #[test]

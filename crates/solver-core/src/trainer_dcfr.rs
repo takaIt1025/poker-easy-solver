@@ -18,6 +18,19 @@
 //!
 //! 注意: CFR+ は `regret_sum` 自体を `max(0, ·)` でクリップするが、
 //! DCFR は **クリップしない** (負値も保持し、次反復で β 係数を掛けて減衰させる)。
+//!
+//! ## チューニング用オプション
+//!
+//! 論文 Algorithm 1 を素直に実装した場合、β=0 でも `t^0 / (t^0 + 1) = 0.5` と
+//! なり「負後悔を毎回半減」となる。論文の意図が CFR+ と同じ「即座に 0」かどうかは
+//! 解釈の余地があるので、両方の挙動を切り替えられるようにしてある:
+//!
+//! - [`DCFRTrainer::with_beta_clip_at_zero`]: β=0 のとき係数を 0 として扱う
+//!   (= 負後悔を即座に 0 にクリップ; CFR+ と同等の挙動)
+//! - [`DCFRTrainer::with_simultaneous_updates`]: 1 反復で両プレイヤーを同時更新
+//!   (論文 Algorithm 1 寄りの挙動。デフォルトは CFR+ 由来の交互更新)
+//!
+//! デフォルトは従来挙動 (両オプション false) を維持する。
 
 use std::collections::HashMap;
 
@@ -34,6 +47,14 @@ pub struct DCFRTrainer<G: Game> {
     pub beta: f64,
     /// 平均戦略の重み指数。
     pub gamma: f64,
+    /// β=0 のとき、負後悔の係数を 0.5 (= t^0/(t^0+1)) ではなく 0 として扱うか。
+    /// true: CFR+ と同じ「負後悔は即座に 0」挙動になる。
+    /// false (デフォルト): 論文 Algorithm 1 の式をそのまま適用 (係数 0.5)。
+    pub beta_clip_at_zero: bool,
+    /// 1 反復で両プレイヤーを同時更新するか。
+    /// true: 論文 Algorithm 1 寄り (1 反復 = 1 回ツリー走査して両者の regret/strategy_sum を更新)。
+    /// false (デフォルト): CFR+ 由来の交互更新 (1 反復で training_player を切り替えて 2 回走査)。
+    pub simultaneous_updates: bool,
 }
 
 impl<G: Game> DCFRTrainer<G> {
@@ -50,18 +71,43 @@ impl<G: Game> DCFRTrainer<G> {
             alpha,
             beta,
             gamma,
+            beta_clip_at_zero: false,
+            simultaneous_updates: false,
         }
     }
 
-    /// 全配牌で各反復 (両プレイヤー交互更新) を `iterations` 回行う。
+    /// β=0 のときに負後悔を即座に 0 にクリップするかを設定する (Builder スタイル)。
+    pub fn with_beta_clip_at_zero(mut self, v: bool) -> Self {
+        self.beta_clip_at_zero = v;
+        self
+    }
+
+    /// 同時更新版に切り替える (Builder スタイル)。
+    pub fn with_simultaneous_updates(mut self, v: bool) -> Self {
+        self.simultaneous_updates = v;
+        self
+    }
+
+    /// 全配牌で各反復を `iterations` 回行う。
+    /// `simultaneous_updates` フラグに応じて 1 反復で 1 回 / 2 回ツリー走査する。
     pub fn train(&mut self, iterations: usize) {
         let outcomes = self.game.chance_outcomes();
         let num_players = self.game.num_players();
         for t in 1..=iterations {
-            for training_player in 0..num_players {
+            if self.simultaneous_updates {
+                // 同時更新: 1 反復で 1 回だけツリー走査し、全プレイヤーの regret/strategy_sum を一度に更新。
+                // training_player = usize::MAX を「全プレイヤーを更新する」マーカーとして扱う。
                 for (state, prob) in &outcomes {
                     let mut history: Vec<G::Action> = Vec::new();
-                    self.dcfr(state, &mut history, *prob, *prob, training_player, t);
+                    self.dcfr(state, &mut history, *prob, *prob, usize::MAX, t);
+                }
+            } else {
+                // 交互更新 (CFR+ 由来): training_player を切り替えながら 2 回走査。
+                for training_player in 0..num_players {
+                    for (state, prob) in &outcomes {
+                        let mut history: Vec<G::Action> = Vec::new();
+                        self.dcfr(state, &mut history, *prob, *prob, training_player, t);
+                    }
                 }
             }
         }
@@ -121,22 +167,27 @@ impl<G: Game> DCFRTrainer<G> {
             node_util += strategy[i] * action_utils[i];
         }
 
-        // 交互更新: training_player の手番でのみ regret/strategy を更新。
-        if player == training_player {
+        // 更新対象判定:
+        // - 交互更新: training_player == player のときのみ更新
+        // - 同時更新: training_player == usize::MAX (= 全員更新) を表すマーカー
+        let should_update = self.simultaneous_updates || player == training_player;
+        if should_update {
             let (counterfactual_reach, own_reach) = if player == 0 { (p1, p0) } else { (p0, p1) };
             let sign = if player == 0 { 1.0 } else { -1.0 };
 
             // DCFR の discount 係数を反復 t = iteration から計算する。
-            // β=0 の場合は t^0 = 1 → 1/(1+1) = 0.5 ではなく、
-            // 論文の意図は「負後悔を 0 に潰す」ことなので t^β/(t^β+1) を素直に計算する。
-            // (β=0 のとき係数は 0.5 になるが、論文 Algorithm 1 の式は実際にこの形で、
-            //  β を 0 にしたときの実効挙動は CFR+ そのものではなく "負後悔を半減" となる。
-            //  ただし論文の推奨設定 (1.5, 0, 2) ではこれで実験的にうまく動くと報告されている)
+            // 通常の論文式: 正後悔に t^α/(t^α+1)、負後悔に t^β/(t^β+1)。
+            // ただし beta_clip_at_zero が true かつ β=0 のときは neg_factor = 0 として扱い、
+            // CFR+ 同様「負後悔を即座に 0 にクリップ」する挙動にする。
             let t = iteration as f64;
             let t_alpha = t.powf(self.alpha);
             let t_beta = t.powf(self.beta);
             let pos_factor = t_alpha / (t_alpha + 1.0);
-            let neg_factor = t_beta / (t_beta + 1.0);
+            let neg_factor = if self.beta_clip_at_zero && self.beta == 0.0 {
+                0.0
+            } else {
+                t_beta / (t_beta + 1.0)
+            };
             // 論文 Algorithm 1: 既存の累積平均戦略に `((t-1)/t)^γ` を掛けてから
             // 新規寄与を加算する (= 古い寄与を徐々に減衰させる)。
             // t=1 では係数 0 だが既存累積もゼロなので問題なし。
@@ -261,6 +312,9 @@ mod tests {
         assert_eq!(trainer.alpha, 1.5);
         assert_eq!(trainer.beta, 0.0);
         assert_eq!(trainer.gamma, 2.0);
+        // 新規オプションのデフォルトは false (= 従来挙動を保つ)。
+        assert!(!trainer.beta_clip_at_zero);
+        assert!(!trainer.simultaneous_updates);
     }
 
     #[test]
@@ -269,5 +323,26 @@ mod tests {
         assert_eq!(trainer.alpha, 1.0);
         assert_eq!(trainer.beta, 0.5);
         assert_eq!(trainer.gamma, 1.5);
+    }
+
+    #[test]
+    fn builder_methods_toggle_options() {
+        // Builder スタイルでオプションを切り替えられることを確認する。
+        let trainer = DCFRTrainer::new(TrivialGame)
+            .with_beta_clip_at_zero(true)
+            .with_simultaneous_updates(true);
+        assert!(trainer.beta_clip_at_zero);
+        assert!(trainer.simultaneous_updates);
+    }
+
+    #[test]
+    fn beta_clip_at_zero_with_nonzero_beta_does_nothing() {
+        // beta_clip_at_zero=true でも β≠0 なら通常の式が使われる (条件は beta==0 のみ)。
+        // 軽い動作確認として trivial game で収束することだけ見ておく。
+        let mut trainer = DCFRTrainer::with_params(TrivialGame, 1.5, 1.0, 2.0)
+            .with_beta_clip_at_zero(true);
+        trainer.train(500);
+        let s = trainer.nodes["root"].average_strategy();
+        assert!(s[0] > 0.95);
     }
 }

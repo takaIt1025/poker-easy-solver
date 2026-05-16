@@ -18,6 +18,7 @@ use eval::{Card, Range, evaluate_7card};
 use rayon::prelude::*;
 
 pub mod range_cfr;
+pub mod exploitability;
 use game_nlhe::{Action, PostflopGame};
 use solver_core::{CFRTrainer, Game};
 

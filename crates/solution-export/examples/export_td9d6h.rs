@@ -46,10 +46,14 @@ fn main() {
     trainer.train(iterations);
     println!("EV (OOP) = {:.3} chips", trainer.expected_value());
 
+    let total_ev = trainer.expected_value() as f32;
     let params = SpotExportParams {
         spot_id: "td9d6h_btn_vs_bb_srp".to_string(),
         oop_range_text: oop_range_str.to_string(),
         ip_range_text: ip_range_str.to_string(),
+        iterations: iterations as u32,
+        total_ev: Some(total_ev),
+        ..Default::default()
     };
 
     let solution = encode_spot_solution(&trainer, params);

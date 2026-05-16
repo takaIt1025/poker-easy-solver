@@ -69,13 +69,13 @@ pub struct NLHERangeCFRTrainer {
     pub range_ip: Range,
     /// 学習時に渡されたボードカード列 (シリアライズ層が参照する)。
     pub board: Vec<Card>,
-    pair_equity: HashMap<(usize, usize), f64>,
+    pub(crate) pair_equity: HashMap<(usize, usize), f64>,
     /// (combo_idx, card_mask_u64) for active OOP combos
     active_oop: Vec<(usize, u64)>,
     /// (combo_idx, card_mask_u64) for active IP combos
     active_ip: Vec<(usize, u64)>,
-    init_reach_oop: Vec<f64>,
-    init_reach_ip: Vec<f64>,
+    pub(crate) init_reach_oop: Vec<f64>,
+    pub(crate) init_reach_ip: Vec<f64>,
     /// OOP ノードのマップ (key = "{:?}(history)")
     pub nodes_oop: HashMap<String, NLHECFRNode>,
     /// IP ノードのマップ

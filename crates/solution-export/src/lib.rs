@@ -10,9 +10,13 @@ pub mod proto {
 pub mod encode;
 pub mod io;
 
-pub use encode::{encode_spot_solution, SpotExportParams};
-pub use io::{read_spot_solution, verify_checksum, write_spot_solution};
-pub use proto::{InfosetStrategy, RangeVector, SpotMeta, SpotSolution};
+pub use encode::{encode_bundle, encode_spot_solution, SpotExportParams};
+pub use io::{
+    read_spot_bundle, read_spot_solution, verify_checksum, write_spot_bundle, write_spot_solution,
+};
+pub use proto::{
+    ActionKind, ActionPath, InfosetStrategy, RangeVector, SpotBundle, SpotMeta, SpotSolution,
+};
 
 /// 現在のスキーマバージョン。`.proto` を後方互換的に変更した場合は据え置き、
 /// 破壊的変更時にインクリメントする。

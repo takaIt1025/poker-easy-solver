@@ -7,7 +7,7 @@ use std::path::Path;
 use prost::Message;
 
 use crate::encode::strategies_checksum;
-use crate::proto::SpotSolution;
+use crate::proto::{SpotBundle, SpotSolution};
 
 /// `SpotSolution` を protobuf バイト列にエンコードしてファイルへ書き出す。
 pub fn write_spot_solution(solution: &SpotSolution, path: &Path) -> io::Result<()> {
@@ -32,4 +32,20 @@ pub fn verify_checksum(solution: &SpotSolution) -> bool {
         Some(m) => m.checksum == computed,
         None => false,
     }
+}
+
+/// `SpotBundle` (複数スポットの束) をファイルに書き出す。
+pub fn write_spot_bundle(bundle: &SpotBundle, path: &Path) -> io::Result<()> {
+    let mut buf = Vec::with_capacity(bundle.encoded_len());
+    bundle
+        .encode(&mut buf)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+    fs::write(path, buf)
+}
+
+/// `SpotBundle` をファイルから読み込む。
+pub fn read_spot_bundle(path: &Path) -> io::Result<SpotBundle> {
+    let bytes = fs::read(path)?;
+    SpotBundle::decode(bytes.as_slice())
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }

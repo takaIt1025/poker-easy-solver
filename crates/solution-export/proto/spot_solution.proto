@@ -5,6 +5,40 @@ package poker_easy_solver.v1;
 // 1 スポット (= ボード固定の単一フロップ/ターン/リバー局面) の解。
 // Phase 3 段階ではフロップ単一スポットのみを扱う。
 
+// ───────────────────────────────────────────────────────────────────────────
+// アクションの構造化表現 (Phase 3 → Phase 4 の橋渡し)
+// ───────────────────────────────────────────────────────────────────────────
+
+// Rust 側 `game_nlhe::Action` に対応する enum。
+// 文字列ベースの history (例: "[Check, Bet(Pot75)]") を Dart で再パースする手間を
+// 避けるため構造化したフォーマットを併用する。
+//
+// 番号は ベットサイズ拡張時の余裕を確保するため離散的に振っている。
+enum ActionKind {
+  ACTION_UNSPECIFIED = 0;  // proto3 のお作法 (デフォルト値)
+  ACTION_CHECK       = 1;
+  ACTION_FOLD        = 2;
+  ACTION_CALL        = 3;
+
+  // Bet (ベットサイズはポット比のセント単位): 番号 10-19
+  ACTION_BET_33      = 10;  // 33% pot
+  ACTION_BET_75      = 11;  // 75% pot
+  ACTION_BET_150     = 12;  // 150% pot
+
+  // Raise / AllIn: 番号 20-
+  ACTION_RAISE       = 20;
+  ACTION_ALLIN       = 21;
+}
+
+// アクション列 (履歴やノードパスを構造化表現で持つ)。
+message ActionPath {
+  repeated ActionKind actions = 1;
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+// メタ情報
+// ───────────────────────────────────────────────────────────────────────────
+
 message SpotMeta {
   // 一意なスポット識別子 (例: "td9d6h_btn_vs_bb_srp")。
   string spot_id = 1;
@@ -19,8 +53,8 @@ message SpotMeta {
   float ip_stack = 4;
   float oop_stack = 5;
 
-  // 利用可能アクションのラベル順 (例: ["Check", "Fold", "Call", "Bet33", "Bet75", "Bet150", "AllIn"])。
-  // InfosetStrategy.probs はこの順序に対応する。
+  // ルートノードでの利用可能アクションのラベル順 (例: ["Check", "Bet33", "Bet75", "Bet150", "AllIn"])。
+  // InfosetStrategy.probs はこの順序に対応する (各ノードのアクション集合は history から再導出)。
   repeated string action_labels = 6;
 
   // OOP / IP のレンジ文字列 (equilab 風、例: "AA-22,AKs-A2s,...")。
@@ -32,7 +66,20 @@ message SpotMeta {
 
   // strategies フィールドの SHA256 (改竄/破損検出用)。
   bytes checksum = 10;
+
+  // 学習で実行された反復回数 (品質指標)。
+  uint32 iterations = 11;
+
+  // 学習済みスポット全体の EV (OOP 視点、chips)。 optional。
+  optional float total_ev = 12;
+
+  // 学習後の exploitability (BR ベース均衡品質、低いほど良い)。 optional。
+  optional float exploitability = 13;
 }
+
+// ───────────────────────────────────────────────────────────────────────────
+// 戦略エントリ
+// ───────────────────────────────────────────────────────────────────────────
 
 // 1 つの (player, history, combo) に対応する戦略エントリ。
 message InfosetStrategy {
@@ -40,15 +87,26 @@ message InfosetStrategy {
   string player = 1;
 
   // アクション履歴を Rust の `{:?}` 形式でそのまま保存 (例: "[Check, Bet(Pot75)]")。
-  // Flutter 側で復元するときの一意キー。
+  // 互換用: 新規読み込みコードは action_path を優先すべき。
   string history = 2;
 
   // コンボインデックス (0-1325)。eval::Range の内部表現と一致。
   uint32 combo_idx = 3;
 
-  // 各アクションへの確率分布。順序は SpotMeta.action_labels と同じ。
+  // 各アクションへの確率分布。順序は SpotMeta.action_labels (= ルート) と異なる場合もある:
+  // ノードごとに legal_actions が異なるため、長さは action_path から再導出する必要がある。
   repeated float probs = 4 [packed = true];
+
+  // 構造化された履歴。Dart 側で文字列再パース不要。
+  ActionPath action_path = 5;
+
+  // この infoset の期待利得 (該当プレイヤー視点、chips)。optional (未計算時は未設定)。
+  optional float ev = 6;
 }
+
+// ───────────────────────────────────────────────────────────────────────────
+// レンジ・最上位メッセージ
+// ───────────────────────────────────────────────────────────────────────────
 
 // レンジ全体 (1326 要素の確率ベクトル)。
 message RangeVector {
@@ -61,4 +119,11 @@ message SpotSolution {
   RangeVector oop_range = 2;
   RangeVector ip_range = 3;
   repeated InfosetStrategy strategies = 4;
+}
+
+// バッチエクスポート用: 複数スポットを 1 ファイルで配信する場合のラッパ。
+// Phase 4 でバンドル時の利便性のため。
+message SpotBundle {
+  uint32 schema_version = 1;
+  repeated SpotSolution spots = 2;
 }
