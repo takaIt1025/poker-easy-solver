@@ -8,4 +8,5 @@
 
 時系列順 (新しい順):
 
+- [2026-05-16-02-python-skeleton.md](2026-05-16-02-python-skeleton.md) — Python パッケージスケルトン (pyproject, src layout, dev deps)
 - [2026-05-16-01-initial-setup.md](2026-05-16-01-initial-setup.md) — 初期ドキュメント整備とログ運用開始
