@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'proto/spot_solution.pb.dart';
 import 'providers.dart';
 import 'widgets/hand_matrix.dart';
+import 'widgets/poker_table_view.dart';
 
 void main() {
   runApp(const ProviderScope(child: PokerEasySolverApp()));
@@ -99,6 +100,35 @@ class _SpotDetailScreenState extends State<SpotDetailScreen> {
     }
   }
 
+  /// spot_id (例: "td9d6h_btn_vs_bb_srp") から IP/OOP のポジション文字列を推定。
+  /// 現状サポートするスポットは BTN vs BB SRP のみ。それ以外は (IP, OOP) を返す。
+  (String, String) _positionsFromSpotId(String spotId) {
+    final s = spotId.toLowerCase();
+    if (s.contains('btn_vs_bb')) return ('BTN', 'BB');
+    if (s.contains('co_vs_bb')) return ('CO', 'BB');
+    if (s.contains('btn_vs_sb')) return ('BTN', 'SB');
+    return ('BTN', 'BB');
+  }
+
+  /// 6 max テーブルのシート構成を組む。アクティブな 2 ポジションだけ
+  /// プレイヤースタックを meta から、それ以外は 100 BB 相当 (effective_stack の参考値)。
+  List<TableSeat> _buildSeats(SpotMeta meta) {
+    final (ip, oop) = _positionsFromSpotId(meta.spotId);
+    final ipStack = meta.ipStack;
+    final oopStack = meta.oopStack;
+    final restStack = meta.ipStack; // 表示用の参考値
+    const allPositions = ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+    return [
+      for (final p in allPositions)
+        TableSeat(
+          position: p,
+          stack: p == ip ? ipStack : (p == oop ? oopStack : restStack),
+          active: p == ip || p == oop,
+          dealer: p == 'BTN',
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final meta = widget.spot.meta;
@@ -112,6 +142,8 @@ class _SpotDetailScreenState extends State<SpotDetailScreen> {
     final cells = aggregateStrategiesToCells(rootStrategies);
     final matrixSize = (MediaQuery.of(context).size.width - 24).clamp(0.0, 500.0);
 
+    final seats = _buildSeats(meta);
+
     return Scaffold(
       appBar: AppBar(title: Text(meta.spotId)),
       body: SingleChildScrollView(
@@ -119,6 +151,12 @@ class _SpotDetailScreenState extends State<SpotDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            PokerTableView(
+              seats: seats,
+              board: meta.board.map((c) => c.toInt()).toList(),
+              pot: meta.pot,
+            ),
+            const SizedBox(height: 12),
             _metaBlock(meta),
             const SizedBox(height: 12),
             Center(
