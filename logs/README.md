@@ -8,6 +8,7 @@
 
 時系列順 (新しい順):
 
+- [2026-05-16-08-exploitability-convergence-plot.md](2026-05-16-08-exploitability-convergence-plot.md) — Best Response / Exploitability 実装と CFR 収束プロット
 - [2026-05-16-07-vanilla-cfr.md](2026-05-16-07-vanilla-cfr.md) — Vanilla CFR 実装と Kuhn Poker の均衡収束
 - [2026-05-16-06-glossary.md](2026-05-16-06-glossary.md) — 用語集 (glossary.md) の追加と運用ルール策定
 - [2026-05-16-05-kuhn-game.md](2026-05-16-05-kuhn-game.md) — Kuhn Poker ゲーム木の実装とテスト
