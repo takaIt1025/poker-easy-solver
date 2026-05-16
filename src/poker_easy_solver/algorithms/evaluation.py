@@ -10,80 +10,151 @@
 ここで BR_i(σ_{-i}) は「相手が σ_{-i} を取るときのプレイヤー i のベスト応答の値」
 (プレイヤー i 視点)。ナッシュ均衡では BR_0 + BR_1 = 0 (ゼロ和) となり exploitability = 0。
 
-実装上の注意:
+実装方針 (情報集合 DP):
 
-ベスト応答は「同じ情報集合に属する全状態で同じ行動を取らねばならない」という制約を
-持つ。本実装は br_player の全情報集合に対する決定論的戦略 (2^n 通り) を全列挙し、
-最大利得を返す。Kuhn (n=6) では十分高速だが、Leduc 以降では動的計画法に置き換える必要がある。
+1. **収集**: br_player の全情報集合を、そこへの相手 + チャンスの到達確率と共に列挙
+2. **DP**: 情報集合を深さの降順に処理。各情報集合 ``I`` で
+   ``q(I, a) = Σ_{h ∈ I} π_{-i}(h) · v(h · a)``
+   を計算 (より深い br_action は既に確定済み) し argmax を BR の行動として保存
+3. **評価**: 全 br_action を使って根からの期待利得を計算
+
+br_player の情報集合数に対して線形オーダーで動作する (旧実装の 2^n 全列挙を解消)。
 """
 
-from itertools import product
+from collections import defaultdict
 
 import numpy as np
 
 from poker_easy_solver.algorithms.cfr import CFRTrainer
 
 
-def _belongs_to(game, info_set_key: str, player: int) -> bool:
-    _, _, history = info_set_key.partition(":")
-    return game.current_player(history) == player
-
-
-def _evaluate(trainer: CFRTrainer, br_player: int, br_strategy: dict[str, int]) -> float:
-    """``br_strategy`` (br_player 用、決定論的) + 平均戦略 (相手) の下での br_player 視点期待利得。"""
-    game = trainer.game
-    uniform = np.full(len(game.ACTIONS), 1.0 / len(game.ACTIONS))
-
-    def rec(state, history: str) -> float:
-        if game.is_terminal(history):
-            p0_util = game.payoff(state, history)
-            return p0_util if br_player == 0 else -p0_util
-
-        cur = game.current_player(history)
-        avail = game.legal_actions(history)
-
-        if cur == br_player:
-            key = game.infoset_key(state, history)
-            a_idx = br_strategy[key]
-            return rec(state, history + avail[a_idx])
-
-        # 相手は平均戦略
-        key = game.infoset_key(state, history)
-        node = trainer.nodes.get(key)
-        strategy = uniform if node is None else node.average_strategy()
-        return sum(float(strategy[i]) * rec(state, history + a) for i, a in enumerate(avail))
-
-    total = 0.0
-    for state, prob in game.chance_outcomes():
-        total += prob * rec(state, "")
-    return total
+def _depth(info_set_key: str) -> int:
+    return len(info_set_key.partition(":")[2])
 
 
 def best_response_value(trainer: CFRTrainer, br_player: int) -> float:
-    """br_player のベスト応答の値を全決定論的戦略の列挙で求める。
-
-    ベスト応答は同じ情報集合では同じ行動を取らねばならないので、情報集合数 ``n`` に対して
-    ``|ACTIONS|^n`` 通りを列挙して最大値を返す。Kuhn (n=6, |A|=2) では 64 通り。
+    """br_player のベスト応答の値を情報集合 DP で計算する。
 
     Args:
-        trainer: 学習済み CFRTrainer
-        br_player: 0 か 1
+        trainer: 学習済み CFRTrainer (``nodes`` に平均戦略が入っていること)
+        br_player: 0 または 1
     """
     game = trainer.game
-    br_infosets = sorted(key for key in trainer.nodes if _belongs_to(game, key, br_player))
     num_actions = len(game.ACTIONS)
+    uniform = np.full(num_actions, 1.0 / num_actions)
+
+    # Phase 1: br_player の情報集合と (state, history, opp_reach) を収集
+    info_set_states: dict[str, list[tuple]] = defaultdict(list)
+
+    def collect(state, history: str, opp_reach: float) -> None:
+        if game.is_terminal(history):
+            return
+        player = game.current_player(history)
+        actions = game.legal_actions(history)
+        if player == br_player:
+            key = game.infoset_key(state, history)
+            info_set_states[key].append((state, history, opp_reach))
+            for a in actions:
+                collect(state, history + a, opp_reach)
+        else:
+            key = game.infoset_key(state, history)
+            node = trainer.nodes.get(key)
+            strat = uniform if node is None else node.average_strategy()
+            for i, a in enumerate(actions):
+                collect(state, history + a, opp_reach * float(strat[i]))
+
+    for state, prob in game.chance_outcomes():
+        collect(state, "", prob)
+
+    # Phase 2: 深さ降順に DP で BR 行動を確定
+    br_action: dict[str, int] = {}
+
+    def value(state, history: str) -> float:
+        if game.is_terminal(history):
+            p0 = game.payoff(state, history)
+            return p0 if br_player == 0 else -p0
+        player = game.current_player(history)
+        actions = game.legal_actions(history)
+        if player == br_player:
+            key = game.infoset_key(state, history)
+            return value(state, history + actions[br_action[key]])
+        key = game.infoset_key(state, history)
+        node = trainer.nodes.get(key)
+        strat = uniform if node is None else node.average_strategy()
+        return sum(float(strat[i]) * value(state, history + a) for i, a in enumerate(actions))
+
+    sorted_keys = sorted(info_set_states.keys(), key=lambda k: -_depth(k))
+    for info_key in sorted_keys:
+        states = info_set_states[info_key]
+        sample_history = states[0][1]
+        actions = game.legal_actions(sample_history)
+        q = np.zeros(len(actions))
+        for state, history, opp_reach in states:
+            for a_idx in range(len(actions)):
+                q[a_idx] += opp_reach * value(state, history + actions[a_idx])
+        br_action[info_key] = int(np.argmax(q))
+
+    # Phase 3: 全 br_action を使って根からの期待利得を計算
+    total = 0.0
+    for state, prob in game.chance_outcomes():
+        total += prob * value(state, "")
+    return total
+
+
+def exploitability(trainer: CFRTrainer) -> float:
+    """平均戦略の搾取可能性。2人ゼロ和なら ``(BR_0 + BR_1) / 2`` で、均衡なら 0。"""
+    br0 = best_response_value(trainer, 0)
+    br1 = best_response_value(trainer, 1)
+    return (br0 + br1) / 2
+
+
+# ---------------------------------------------------------------------------
+# テスト用: 旧実装 (決定論的戦略全列挙、2^n)
+# ---------------------------------------------------------------------------
+
+
+def _best_response_value_brute_force(trainer: CFRTrainer, br_player: int) -> float:
+    """br_player の決定論的戦略を全列挙する旧実装。テストでの相互検証用。
+
+    br_player の情報集合数 ``n`` に対して ``|ACTIONS|^n`` 通りを試すので、Kuhn では
+    十分高速 (64 通り) だが Leduc 以降では使用不可。本実装は DP 版との一致確認専用。
+    """
+    from itertools import product
+
+    game = trainer.game
+    num_actions = len(game.ACTIONS)
+    uniform = np.full(num_actions, 1.0 / num_actions)
+
+    br_infosets = sorted(
+        key
+        for key in trainer.nodes
+        if game.current_player(key.partition(":")[2]) == br_player
+    )
+
+    def evaluate(br_strategy: dict[str, int]) -> float:
+        def rec(state, history: str) -> float:
+            if game.is_terminal(history):
+                p0 = game.payoff(state, history)
+                return p0 if br_player == 0 else -p0
+            cur = game.current_player(history)
+            avail = game.legal_actions(history)
+            if cur == br_player:
+                key = game.infoset_key(state, history)
+                return rec(state, history + avail[br_strategy[key]])
+            key = game.infoset_key(state, history)
+            node = trainer.nodes.get(key)
+            strat = uniform if node is None else node.average_strategy()
+            return sum(float(strat[i]) * rec(state, history + a) for i, a in enumerate(avail))
+
+        total = 0.0
+        for state, prob in game.chance_outcomes():
+            total += prob * rec(state, "")
+        return total
 
     best = -float("inf")
     for combo in product(range(num_actions), repeat=len(br_infosets)):
         strategy = dict(zip(br_infosets, combo))
-        val = _evaluate(trainer, br_player, strategy)
+        val = evaluate(strategy)
         if val > best:
             best = val
     return best
-
-
-def exploitability(trainer: CFRTrainer) -> float:
-    """平均戦略の搾取可能性。2人ゼロ和なら (BR_0 + BR_1) / 2 で、均衡なら 0。"""
-    br0 = best_response_value(trainer, 0)
-    br1 = best_response_value(trainer, 1)
-    return (br0 + br1) / 2

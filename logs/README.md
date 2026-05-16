@@ -8,6 +8,7 @@
 
 時系列順 (新しい順):
 
+- [2026-05-16-10-br-dp-rewrite.md](2026-05-16-10-br-dp-rewrite.md) — Best Response を情報集合 DP に書き換え (Leduc スケーラビリティ準備)
 - [2026-05-16-09-kuhn-article.md](2026-05-16-09-kuhn-article.md) — Kuhn 均衡戦略の解説記事を docs/articles/ に作成
 - [2026-05-16-08-exploitability-convergence-plot.md](2026-05-16-08-exploitability-convergence-plot.md) — Best Response / Exploitability 実装と CFR 収束プロット
 - [2026-05-16-07-vanilla-cfr.md](2026-05-16-07-vanilla-cfr.md) — Vanilla CFR 実装と Kuhn Poker の均衡収束
