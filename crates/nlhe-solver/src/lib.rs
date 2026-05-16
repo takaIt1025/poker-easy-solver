@@ -15,6 +15,8 @@
 use std::collections::HashMap;
 
 use eval::{Card, Range, evaluate_7card};
+
+pub mod range_cfr;
 use game_nlhe::{Action, PostflopGame};
 use solver_core::{CFRTrainer, Game};
 
