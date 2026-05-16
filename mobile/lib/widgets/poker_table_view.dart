@@ -1,21 +1,18 @@
 /// GTO Wizard 風のポーカーテーブル可視化 Widget。
 ///
-/// 楕円テーブルの周りに 6 ポジション (UTG / HJ / CO / BTN / SB / BB) を
-/// 配置し、中央に POT 額と board cards を表示する。アクティブな 2 ポジション
-/// (例: BTN vs BB SRP) は緑のアウトラインで強調する。
+/// 緑フェルトの楕円テーブルの周りに 6 ポジション (UTG/HJ/CO/BTN/SB/BB)
+/// を角丸長方形で配置し、中央に POT 額と大きい白カード 3 枚を表示する。
+/// アクティブな 2 ポジションは緑グロー、BTN にディーラーボタン (白丸 + D)。
 library;
 
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// 1 ポジション分の表示データ。
 class TableSeat {
-  final String position; // 'UTG' / 'HJ' / 'CO' / 'BTN' / 'SB' / 'BB'
+  final String position;
   final double stack;
-  /// アクティブ (実際にアクションを行うプレイヤー) かどうか。
   final bool active;
-  /// ディーラーボタンを付けるか (BTN のみ true)。
   final bool dealer;
 
   const TableSeat({
@@ -26,18 +23,10 @@ class TableSeat {
   });
 }
 
-/// 楕円テーブル Widget。
 class PokerTableView extends StatelessWidget {
-  /// 6 シートのデータ。順序は描画位置とは無関係 (内部で position 文字列で配置決定)。
   final List<TableSeat> seats;
-
-  /// ボードカード (Rust 側 `eval::Card(u8)` の生値、`rank * 4 + suit`)。
   final List<int> board;
-
-  /// ポット (chips)。
   final double pot;
-
-  /// 表示の縦横比 (高さ / 幅)。
   final double aspectRatio;
 
   const PokerTableView({
@@ -45,17 +34,31 @@ class PokerTableView extends StatelessWidget {
     required this.seats,
     required this.board,
     required this.pot,
-    this.aspectRatio = 0.55,
+    this.aspectRatio = 0.62,
   });
 
-  /// ポジションごとの楕円上の角度 (radian、Flutter 座標 = y 下向き)。
+  /// ポジションごとの楕円上の角度 (Flutter は y 下向きなので上は負 sin)。
   static const _seatAngles = <String, double>{
-    'CO': -2.0,    // 上 (やや左)
-    'BTN': -1.0,   // 上 (やや右)
-    'SB': 0.0,     // 右
-    'BB': 1.0,     // 下 (やや右)
-    'UTG': 2.0,    // 下 (やや左)
-    'HJ': math.pi, // 左
+    'CO': -2.4,
+    'UTG': -1.0,
+    'BTN': -0.7,
+    'SB': 0.0,
+    'BB': 1.0,
+    'HJ': 2.4,
+  };
+
+  /// 画像のレイアウトに合わせた配置:
+  ///   上: UTG / BTN
+  ///   左: CO / HJ
+  ///   右: SB
+  ///   下: BB
+  static const _seatAnglesV2 = <String, double>{
+    'UTG': -1.6,    // 上左
+    'BTN': -0.6,    // 上右
+    'CO': math.pi - 0.5,  // 左 (やや上)
+    'SB': 0.0,      // 右
+    'HJ': math.pi - 1.6,  // 左下に近い → 実際は左
+    'BB': 1.2,      // 下右寄り
   };
 
   @override
@@ -64,16 +67,15 @@ class PokerTableView extends StatelessWidget {
       builder: (context, constraints) {
         final w = constraints.maxWidth;
         final h = w * aspectRatio;
-        return SizedBox(
+        return Container(
           width: w,
           height: h,
+          color: Colors.black,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              // テーブル本体 (角丸長方形)
-              Positioned.fill(
-                child: CustomPaint(painter: _TableShapePainter()),
-              ),
+              Positioned.fill(child: CustomPaint(painter: _FeltPainter())),
               // 中央: POT + Board
               Center(
                 child: Column(
@@ -82,26 +84,27 @@ class PokerTableView extends StatelessWidget {
                     Text(
                       'POT: ${pot.toStringAsFixed(0)}',
                       style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                        color: Color(0xFFE6E84A),
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.0,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 10),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         for (final c in board) ...[
-                          _CardChip(card: c),
-                          const SizedBox(width: 4),
+                          _BigCardChip(card: c),
+                          const SizedBox(width: 6),
                         ],
                       ],
                     ),
                   ],
                 ),
               ),
-              // 6 ポジションの席
-              for (final seat in seats) _positionSeat(seat, w, h),
+              // シート
+              for (final seat in seats) _seatPositioned(seat, w, h),
             ],
           ),
         );
@@ -109,14 +112,16 @@ class PokerTableView extends StatelessWidget {
     );
   }
 
-  Widget _positionSeat(TableSeat seat, double w, double h) {
-    final angle = _seatAngles[seat.position] ?? 0;
+  Widget _seatPositioned(TableSeat seat, double w, double h) {
+    final angle = _seatAnglesV2[seat.position] ?? _seatAngles[seat.position] ?? 0;
+    final innerW = w - 32;
+    final innerH = h - 40;
     final cx = w / 2;
     final cy = h / 2;
-    final rx = w * 0.46;
-    final ry = h * 0.50;
-    const seatW = 64.0;
-    const seatH = 44.0;
+    final rx = innerW * 0.46;
+    final ry = innerH * 0.50;
+    const seatW = 70.0;
+    const seatH = 48.0;
     final dx = rx * math.cos(angle);
     final dy = ry * math.sin(angle);
     return Positioned(
@@ -129,21 +134,29 @@ class PokerTableView extends StatelessWidget {
   }
 }
 
-class _TableShapePainter extends CustomPainter {
+class _FeltPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Rect.fromLTWH(0, 0, size.width, size.height);
-    final shrunk = rect.deflate(8);
-    final rrect =
-        RRect.fromRectAndRadius(shrunk, Radius.circular(size.height / 2));
+    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(size.height / 2));
 
-    canvas.drawRRect(rrect, Paint()..color = const Color(0xFF1B1B1B));
+    // フェルト緑のグラデーション (中央が明るい)
+    final shader = RadialGradient(
+      center: Alignment.center,
+      radius: 0.9,
+      colors: [
+        const Color(0xFF1F7A55),
+        const Color(0xFF0E4F3A),
+      ],
+    ).createShader(rect);
+    canvas.drawRRect(rrect, Paint()..shader = shader);
+
     canvas.drawRRect(
       rrect,
       Paint()
-        ..color = const Color(0xFF424242)
+        ..color = const Color(0xFF34D399).withValues(alpha: 0.15)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
+        ..strokeWidth = 1.5,
     );
   }
 
@@ -158,17 +171,29 @@ class _SeatChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isActive = seat.active;
-    final borderColor = isActive ? const Color(0xFF66BB6A) : Colors.white24;
-    final textColor = isActive ? const Color(0xFF66BB6A) : Colors.white70;
+    final glow = isActive
+        ? [
+            BoxShadow(
+              color: const Color(0xFF34D399).withValues(alpha: 0.6),
+              blurRadius: 16,
+              spreadRadius: 1,
+            ),
+          ]
+        : null;
+    final borderColor =
+        isActive ? const Color(0xFF34D399) : Colors.white.withValues(alpha: 0.18);
+    final textColor = isActive ? const Color(0xFF34D399) : Colors.white70;
     return Stack(
       clipBehavior: Clip.none,
       children: [
         Container(
           decoration: BoxDecoration(
-            color: Colors.black54,
-            borderRadius: BorderRadius.circular(40),
+            color: const Color(0xFF1A1A1A),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(color: borderColor, width: 2),
+            boxShadow: glow,
           ),
+          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
           alignment: Alignment.center,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -178,35 +203,41 @@ class _SeatChip extends StatelessWidget {
                 style: TextStyle(
                   color: textColor,
                   fontSize: 12,
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.5,
                 ),
               ),
+              const SizedBox(height: 1),
               Text(
                 seat.stack.toStringAsFixed(seat.stack % 1 == 0 ? 0 : 1),
-                style: TextStyle(color: textColor, fontSize: 11),
+                style: TextStyle(color: textColor, fontSize: 12),
               ),
             ],
           ),
         ),
         if (seat.dealer)
           Positioned(
-            right: -4,
-            bottom: -2,
+            right: -6,
+            top: -8,
             child: Container(
-              width: 16,
-              height: 16,
+              width: 20,
+              height: 20,
               decoration: BoxDecoration(
                 color: Colors.white,
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.black54),
+                boxShadow: [
+                  BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.4),
+                      blurRadius: 4),
+                ],
               ),
               alignment: Alignment.center,
               child: const Text(
                 'D',
                 style: TextStyle(
-                  color: Colors.black87,
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
+                  color: Color(0xFFC97B0E),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
             ),
@@ -216,9 +247,9 @@ class _SeatChip extends StatelessWidget {
   }
 }
 
-class _CardChip extends StatelessWidget {
-  final int card; // Rust 側 Card.0 (rank * 4 + suit)
-  const _CardChip({required this.card});
+class _BigCardChip extends StatelessWidget {
+  final int card;
+  const _BigCardChip({required this.card});
 
   @override
   Widget build(BuildContext context) {
@@ -227,14 +258,20 @@ class _CardChip extends StatelessWidget {
     const ranks = '23456789TJQKA';
     const suitSymbols = ['♣', '♦', '♥', '♠'];
     final isRed = suit == 1 || suit == 2;
-    final bg = isRed ? const Color(0xFFB71C1C) : const Color(0xFFE0E0E0);
-    final fg = isRed ? Colors.white : Colors.black87;
+    final color = isRed ? const Color(0xFFD32F2F) : Colors.black87;
     return Container(
-      width: 28,
-      height: 40,
+      width: 44,
+      height: 60,
       decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(4),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(6),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.3),
+            blurRadius: 4,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       alignment: Alignment.center,
       child: Column(
@@ -243,15 +280,15 @@ class _CardChip extends StatelessWidget {
           Text(
             ranks[rank],
             style: TextStyle(
-              color: fg,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
+              color: color,
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
               height: 1.0,
             ),
           ),
           Text(
             suitSymbols[suit],
-            style: TextStyle(color: fg, fontSize: 12, height: 1.0),
+            style: TextStyle(color: color, fontSize: 18, height: 1.0),
           ),
         ],
       ),
