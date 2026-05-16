@@ -1,0 +1,9 @@
+[package]
+name = "game-nlhe"
+description = "NLHE postflop single-street game tree (action abstraction, pot/stack tracking)."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
