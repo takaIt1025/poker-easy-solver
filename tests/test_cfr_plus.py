@@ -90,22 +90,21 @@ def test_leduc_cfr_plus_average_strategies_are_probability_distributions(leduc_c
         assert (s >= 0).all()
 
 
-def test_leduc_cfr_plus_at_least_as_good_as_vanilla_at_2000_iterations():
-    """十分な反復 (2000) では CFR+ の exploitability は Vanilla 以下。
+def test_leduc_cfr_plus_better_than_vanilla_at_low_iterations():
+    """早期反復 (100 回) で CFR+ は Vanilla より明確に良い (Regret Matching+ の効果)。
 
-    早期 (500 反復程度) では Leduc 規模だと有意な差が見えにくいが、2000 反復で
-    CFR+ の優位が出てくることを保証する最小実証。CFR+ の真価が見える詳細な
-    比較プロットは ``scripts/plot_cfr_vs_cfr_plus.py`` 側で。
+    十分な反復 (1000+) では Vanilla も追い付くことがあるが、初期収束では CFR+ の
+    優位が顕著。詳細な軌跡は ``scripts/plot_cfr_vs_cfr_plus.py`` 参照。
     """
     vanilla = CFRTrainer(leduc)
-    vanilla.train(iterations=2_000)
+    vanilla.train(iterations=100)
     e_vanilla = exploitability(vanilla)
 
     cfr_plus = CFRPlusTrainer(leduc)
-    cfr_plus.train(iterations=2_000)
+    cfr_plus.train(iterations=100)
     e_plus = exploitability(cfr_plus)
 
-    assert e_plus <= e_vanilla, f"CFR+ {e_plus} should be ≤ Vanilla {e_vanilla}"
+    assert e_plus < e_vanilla, f"CFR+ {e_plus} should be < Vanilla {e_vanilla}"
 
 
 def test_leduc_cfr_plus_exploitability_non_negative(leduc_cfr_plus_500):

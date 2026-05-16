@@ -145,11 +145,17 @@ class CFRTrainer:
 
         Returns:
             情報集合キー → 平均戦略 (numpy array)
+
+        注意: 各 chance outcome の確率を初期 reach 確率 ``(p0, p1)`` に乗じて渡す。
+        これにより counterfactual reach ``π_{-i}`` が chance prob を含む正しい値となり、
+        確率の異なる chance outcome (Leduc 等) を持つゲームで正しく学習できる。
+        Kuhn のように chance が一様な場合は定数倍になるだけで Regret Matching の
+        正規化で打ち消されるため挙動は変わらない。
         """
         outcomes = self.game.chance_outcomes()
         for _ in range(iterations):
-            for state, _prob in outcomes:
-                self._cfr(state, "", 1.0, 1.0)
+            for state, prob in outcomes:
+                self._cfr(state, "", prob, prob)
         return {key: node.average_strategy() for key, node in self.nodes.items()}
 
     def expected_value(self) -> float:

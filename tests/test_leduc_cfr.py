@@ -70,7 +70,6 @@ def test_exploitability_is_non_negative(trainer_long):
 def test_exploitability_below_threshold_after_2000_iterations(trainer_long):
     """2000 反復後の exploitability は実用的な閾値以下。
 
-    Leduc は Kuhn より大きく Vanilla CFR の収束は遅いが、2000 反復で 0.5 以下になる。
-    CFR+ (Phase 2 Step 3) ではこれより遥かに速く下がるはず。
+    chance prob を初期 reach に反映する正しい実装で Leduc は 2000 反復で 0.05 以下まで収束する。
     """
-    assert exploitability(trainer_long) < 0.5
+    assert exploitability(trainer_long) < 0.05

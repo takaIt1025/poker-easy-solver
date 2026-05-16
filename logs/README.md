@@ -8,6 +8,7 @@
 
 時系列順 (新しい順):
 
+- [2026-05-16-15-cfr-chance-prob-bug-fix-and-comparison-plot.md](2026-05-16-15-cfr-chance-prob-bug-fix-and-comparison-plot.md) — chance prob 重み付けバグ修正 + Leduc 収束プロット
 - [2026-05-16-14-cfr-plus.md](2026-05-16-14-cfr-plus.md) — CFR+ (Regret Matching+ / 交互更新 / 線形重み付き平均) を実装
 - [2026-05-16-13-cfr-variable-actions.md](2026-05-16-13-cfr-variable-actions.md) — CFR を可変アクション数に対応させて Leduc で動作確認
 - [2026-05-16-12-leduc-game.md](2026-05-16-12-leduc-game.md) — Leduc Hold'em ゲームモジュールの実装とテスト

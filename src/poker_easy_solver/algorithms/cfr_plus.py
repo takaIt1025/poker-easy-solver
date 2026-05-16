@@ -91,14 +91,17 @@ class CFRPlusTrainer(CFRTrainer):
 
         Returns:
             情報集合キー → 平均戦略 (numpy array)
+
+        chance prob を初期 reach に乗じる扱いは Vanilla CFR と同じ
+        (``CFRTrainer.train`` のドキュメント参照)。
         """
         outcomes = self.game.chance_outcomes()
         num_players = self.game.NUM_PLAYERS
         for t in range(1, iterations + 1):
             for training_player in range(num_players):
-                for state, _prob in outcomes:
+                for state, prob in outcomes:
                     self._cfr(
-                        state, "", 1.0, 1.0,
+                        state, "", prob, prob,
                         training_player=training_player, iteration=t,
                     )
         return {key: node.average_strategy() for key, node in self.nodes.items()}
