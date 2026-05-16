@@ -8,9 +8,11 @@
 //! - (将来) [`equity`]: range vs range の per-hand equity 計算
 
 pub mod card;
+pub mod equity;
 pub mod hand;
 pub mod range;
 
 pub use card::{Card, Rank, Suit, NUM_CARDS, RANKS, SUITS};
+pub use equity::{EquityCalc, EquityResult};
 pub use hand::{evaluate_5card, evaluate_7card, HandCategory, HandStrength};
 pub use range::{Range, RangeParseError};
