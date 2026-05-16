@@ -8,6 +8,7 @@
 
 時系列順 (新しい順):
 
+- [2026-05-16-20-sampling-article-and-wrap-up.md](2026-05-16-20-sampling-article-and-wrap-up.md) — サンプリング解説記事 + Phase 2 拡張完成総括
 - [2026-05-16-19-three-algorithms-plot.md](2026-05-16-19-three-algorithms-plot.md) — Vanilla / CFR+ / MCCFR の 3 アルゴリズム比較プロット
 - [2026-05-16-18-subagent-results.md](2026-05-16-18-subagent-results.md) — 並列 subagent (Phase 3 設計 + CFR+ 調査) の成果統合
 - [2026-05-16-17-lanctot-paper-note.md](2026-05-16-17-lanctot-paper-note.md) — Lanctot 2009 (MCCFR) 論文要点メモ追加、用語集も拡張
