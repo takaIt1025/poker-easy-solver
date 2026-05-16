@@ -11,8 +11,10 @@
 - [Best response](#ベスト応答-best-response)
 - [c-bet (Continuation bet)](#c-bet-continuation-bet)
 - [CFR / CFR+ / MCCFR / Deep CFR](#5-アルゴリズム名)
+- [Chance Sampling MCCFR](#5-アルゴリズム名)
 - [Counterfactual regret](#反実仮想後悔-counterfactual-regret)
 - [Counterfactual value](#反実仮想値-counterfactual-value)
+- [External Sampling MCCFR](#5-アルゴリズム名)
 - [ε-Nash 均衡](#ε-nash-均衡)
 - [Exploitability](#exploitability-搾取可能性)
 - [Extensive-form game (EFG)](#展開形ゲーム-extensive-form-game-efg)
@@ -23,6 +25,7 @@
 - [Mixed / Pure strategy](#戦略-strategy)
 - [Nash equilibrium](#ナッシュ均衡-nash-equilibrium)
 - [Normal-form game](#正規形ゲーム-normal-form-game)
+- [Outcome Sampling MCCFR](#5-アルゴリズム名)
 - [Polarized / Merged](#ポラライズ--マージ-polarized--merged)
 - [Range](#レンジ-range)
 - [Regret](#後悔-regret)
@@ -138,7 +141,10 @@ CFR の実行中の現在戦略 `σ^t` 自体は振動して均衡に収束し�
 | **CFR** | Counterfactual Regret Minimization。Zinkevich 2007 の元祖アルゴリズム |
 | **Vanilla CFR** | CFR の素朴な実装。毎反復でゲーム木全体を完全走査する版。サンプリングしないため小〜中規模ゲームでは精度が高く決定的に収束する。本プロジェクトの Phase 1 で実装 |
 | **CFR+** | 累積後悔の負値を 0 にクリップする改良版。Tammelin 2014。収束が速い |
-| **MCCFR** | Monte Carlo CFR。木全体を辿らず行動・チャンスをサンプリングする版。大規模ゲーム向け |
+| **MCCFR** | Monte Carlo CFR (Lanctot 2009)。木全体を辿らず行動・チャンスをサンプリングする版。大規模ゲーム向け。下記の 4 バリアントがある |
+| **External Sampling MCCFR (ES-MCCFR)** | MCCFR の最も実用的なバリアント。chance + 相手の行動をサンプリング、自分の行動だけ全列挙。1 反復が O(深さ × 自アクション) で済む |
+| **Outcome Sampling MCCFR (OS-MCCFR)** | 1 トラジェクトリのみサンプリング。自分の行動もサンプルするため重要度補正が必要 |
+| **Chance Sampling MCCFR (CS-MCCFR)** | chance だけサンプリングし、両プレイヤーの行動は完全走査。最も保守的 |
 | **Deep CFR** | ニューラルネットで価値関数を近似する版。Brown 2019 |
 
 ---

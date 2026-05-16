@@ -8,6 +8,7 @@
 
 時系列順 (新しい順):
 
+- [2026-05-16-17-lanctot-paper-note.md](2026-05-16-17-lanctot-paper-note.md) — Lanctot 2009 (MCCFR) 論文要点メモ追加、用語集も拡張
 - [2026-05-16-16-leduc-article.md](2026-05-16-16-leduc-article.md) — Leduc 均衡戦略の解説記事 (Phase 2 の言語化アウトプット)
 - [2026-05-16-15-cfr-chance-prob-bug-fix-and-comparison-plot.md](2026-05-16-15-cfr-chance-prob-bug-fix-and-comparison-plot.md) — chance prob 重み付けバグ修正 + Leduc 収束プロット
 - [2026-05-16-14-cfr-plus.md](2026-05-16-14-cfr-plus.md) — CFR+ (Regret Matching+ / 交互更新 / 線形重み付き平均) を実装
