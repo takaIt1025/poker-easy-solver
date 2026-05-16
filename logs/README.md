@@ -8,6 +8,7 @@
 
 時系列順 (新しい順):
 
+- [2026-05-16-13-cfr-variable-actions.md](2026-05-16-13-cfr-variable-actions.md) — CFR を可変アクション数に対応させて Leduc で動作確認
 - [2026-05-16-12-leduc-game.md](2026-05-16-12-leduc-game.md) — Leduc Hold'em ゲームモジュールの実装とテスト
 - [2026-05-16-11-cfrplus-paper-note.md](2026-05-16-11-cfrplus-paper-note.md) — Tammelin 2014 (CFR+) 論文要点メモと用語集追加
 - [2026-05-16-10-br-dp-rewrite.md](2026-05-16-10-br-dp-rewrite.md) — Best Response を情報集合 DP に書き換え (Leduc スケーラビリティ準備)

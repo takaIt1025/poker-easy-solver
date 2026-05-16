@@ -73,10 +73,10 @@ class CFRTrainer:
     # 内部ヘルパ
     # ------------------------------------------------------------------
 
-    def _get_node(self, key: str) -> CFRNode:
+    def _get_node(self, key: str, num_actions: int) -> CFRNode:
         node = self.nodes.get(key)
         if node is None:
-            node = CFRNode(len(self.game.ACTIONS))
+            node = CFRNode(num_actions)
             self.nodes[key] = node
         return node
 
@@ -86,11 +86,11 @@ class CFRTrainer:
             return self.game.payoff(state, history)
 
         player = self.game.current_player(history)
+        actions = self.game.legal_actions(history)
         key = self.game.infoset_key(state, history)
-        node = self._get_node(key)
+        node = self._get_node(key, len(actions))
         strategy = node.current_strategy()
 
-        actions = self.game.legal_actions(history)
         action_utils = np.zeros(len(actions))
         node_util = 0.0
 
@@ -123,15 +123,14 @@ class CFRTrainer:
         if self.game.is_terminal(history):
             return self.game.payoff(state, history)
 
+        actions = self.game.legal_actions(history)
         key = self.game.infoset_key(state, history)
         node = self.nodes.get(key)
         if node is None:
-            num = len(self.game.ACTIONS)
-            strategy = np.full(num, 1.0 / num)
+            strategy = np.full(len(actions), 1.0 / len(actions))
         else:
             strategy = node.average_strategy()
 
-        actions = self.game.legal_actions(history)
         value = 0.0
         for i, a in enumerate(actions):
             value += float(strategy[i]) * self._evaluate(state, history + a)

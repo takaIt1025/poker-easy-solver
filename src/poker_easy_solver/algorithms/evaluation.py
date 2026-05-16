@@ -40,8 +40,12 @@ def best_response_value(trainer: CFRTrainer, br_player: int) -> float:
         br_player: 0 または 1
     """
     game = trainer.game
-    num_actions = len(game.ACTIONS)
-    uniform = np.full(num_actions, 1.0 / num_actions)
+
+    def _opponent_strategy(actions: tuple[str, ...], key: str) -> np.ndarray:
+        node = trainer.nodes.get(key)
+        if node is None:
+            return np.full(len(actions), 1.0 / len(actions))
+        return node.average_strategy()
 
     # Phase 1: br_player の情報集合と (state, history, opp_reach) を収集
     info_set_states: dict[str, list[tuple]] = defaultdict(list)
@@ -58,8 +62,7 @@ def best_response_value(trainer: CFRTrainer, br_player: int) -> float:
                 collect(state, history + a, opp_reach)
         else:
             key = game.infoset_key(state, history)
-            node = trainer.nodes.get(key)
-            strat = uniform if node is None else node.average_strategy()
+            strat = _opponent_strategy(actions, key)
             for i, a in enumerate(actions):
                 collect(state, history + a, opp_reach * float(strat[i]))
 
@@ -79,8 +82,7 @@ def best_response_value(trainer: CFRTrainer, br_player: int) -> float:
             key = game.infoset_key(state, history)
             return value(state, history + actions[br_action[key]])
         key = game.infoset_key(state, history)
-        node = trainer.nodes.get(key)
-        strat = uniform if node is None else node.average_strategy()
+        strat = _opponent_strategy(actions, key)
         return sum(float(strat[i]) * value(state, history + a) for i, a in enumerate(actions))
 
     sorted_keys = sorted(info_set_states.keys(), key=lambda k: -_depth(k))
@@ -122,8 +124,6 @@ def _best_response_value_brute_force(trainer: CFRTrainer, br_player: int) -> flo
     from itertools import product
 
     game = trainer.game
-    num_actions = len(game.ACTIONS)
-    uniform = np.full(num_actions, 1.0 / num_actions)
 
     br_infosets = sorted(
         key
@@ -131,7 +131,7 @@ def _best_response_value_brute_force(trainer: CFRTrainer, br_player: int) -> flo
         if game.current_player(key.partition(":")[2]) == br_player
     )
 
-    def evaluate(br_strategy: dict[str, int]) -> float:
+    def evaluate(br_strategy: dict[str, tuple[str, ...] | int]) -> float:
         def rec(state, history: str) -> float:
             if game.is_terminal(history):
                 p0 = game.payoff(state, history)
@@ -143,7 +143,10 @@ def _best_response_value_brute_force(trainer: CFRTrainer, br_player: int) -> flo
                 return rec(state, history + avail[br_strategy[key]])
             key = game.infoset_key(state, history)
             node = trainer.nodes.get(key)
-            strat = uniform if node is None else node.average_strategy()
+            if node is None:
+                strat = np.full(len(avail), 1.0 / len(avail))
+            else:
+                strat = node.average_strategy()
             return sum(float(strat[i]) * rec(state, history + a) for i, a in enumerate(avail))
 
         total = 0.0
@@ -151,8 +154,14 @@ def _best_response_value_brute_force(trainer: CFRTrainer, br_player: int) -> flo
             total += prob * rec(state, "")
         return total
 
+    # 各 br_infoset は infoset ごとに合法アクション数が異なる可能性があるため
+    # node.num_actions から得る (この時点で trainer.nodes に存在することを前提とする)
+    legal_counts = [trainer.nodes[k].num_actions for k in br_infosets]
+
     best = -float("inf")
-    for combo in product(range(num_actions), repeat=len(br_infosets)):
+    # 各 infoset の合法アクション数に応じた range の直積を取る
+    iters = [range(c) for c in legal_counts]
+    for combo in product(*iters):
         strategy = dict(zip(br_infosets, combo))
         val = evaluate(strategy)
         if val > best:
