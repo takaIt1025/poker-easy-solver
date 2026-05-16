@@ -8,6 +8,7 @@
 
 時系列順 (新しい順):
 
+- [2026-05-16-09-kuhn-article.md](2026-05-16-09-kuhn-article.md) — Kuhn 均衡戦略の解説記事を docs/articles/ に作成
 - [2026-05-16-08-exploitability-convergence-plot.md](2026-05-16-08-exploitability-convergence-plot.md) — Best Response / Exploitability 実装と CFR 収束プロット
 - [2026-05-16-07-vanilla-cfr.md](2026-05-16-07-vanilla-cfr.md) — Vanilla CFR 実装と Kuhn Poker の均衡収束
 - [2026-05-16-06-glossary.md](2026-05-16-06-glossary.md) — 用語集 (glossary.md) の追加と運用ルール策定
