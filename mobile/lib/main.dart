@@ -198,7 +198,15 @@ class SpotDetailScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  _BoardMini(board: meta.board.map((c) => c.toInt()).toList()),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const _HelpButton(
+                          title: 'ボード', body: _HelpTexts.board, size: 18),
+                      const SizedBox(width: 6),
+                      _BoardMini(board: meta.board.map((c) => c.toInt()).toList()),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -209,11 +217,23 @@ class SpotDetailScreen extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Row(
                 children: [
-                  Expanded(child: _StatCard(label: 'POT', value: meta.pot.toStringAsFixed(1))),
+                  Expanded(
+                    child: _StatCard(
+                      label: 'POT',
+                      value: meta.pot.toStringAsFixed(1),
+                      helpTitle: 'POT (ポット)',
+                      helpBody: _HelpTexts.pot,
+                    ),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
-                      child: _StatCard(
-                          label: 'STACK', value: meta.oopStack.toStringAsFixed(1))),
+                    child: _StatCard(
+                      label: 'STACK',
+                      value: meta.oopStack.toStringAsFixed(1),
+                      helpTitle: 'STACK (スタック)',
+                      helpBody: _HelpTexts.stack,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -233,6 +253,8 @@ class SpotDetailScreen extends StatelessWidget {
                       bgColor: const Color(0xFFEFF6FF),
                       borderColor: const Color(0xFF2D7BD3),
                       tokens: meta.oopRangeText.split(',').map((e) => e.trim()).toList(),
+                      helpTitle: 'OOP RANGE (アウトオブポジション)',
+                      helpBody: _HelpTexts.oop,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -244,6 +266,8 @@ class SpotDetailScreen extends StatelessWidget {
                       bgColor: const Color(0xFFFFF6E5),
                       borderColor: const Color(0xFFEA8A1F),
                       tokens: meta.ipRangeText.split(',').map((e) => e.trim()).toList(),
+                      helpTitle: 'IP RANGE (インポジション)',
+                      helpBody: _HelpTexts.ip,
                     ),
                   ),
                 ],
@@ -266,7 +290,13 @@ class SpotDetailScreen extends StatelessWidget {
                       color: Colors.black.withValues(alpha: 0.5),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 4),
+                  const _HelpButton(
+                    title: 'ACTIONS (アクション一覧)',
+                    body: _HelpTexts.actions,
+                    size: 14,
+                  ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Wrap(
                       spacing: 8,
@@ -302,6 +332,8 @@ class SpotDetailScreen extends StatelessWidget {
                     child: _EvCard(
                       value: meta.hasTotalEv() ? meta.totalEv : 0,
                       hasValue: meta.hasTotalEv(),
+                      helpTitle: 'EV 合計 (期待値)',
+                      helpBody: _HelpTexts.ev,
                     ),
                   ),
                 ],
@@ -312,23 +344,35 @@ class SpotDetailScreen extends StatelessWidget {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const Text(
-                    '13×13 Starting-Hand Range',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          '13×13 Starting-Hand Range',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'board action mix by hand class',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.black.withValues(alpha: 0.6),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'board action mix by hand class',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.black.withValues(alpha: 0.6),
-                    ),
+                  const _HelpButton(
+                    title: '13×13 マトリクスの読み方',
+                    body: _HelpTexts.matrix,
+                    size: 20,
                   ),
                 ],
               ),
@@ -371,8 +415,181 @@ class SpotDetailScreen extends StatelessWidget {
 }
 
 // ============================================================================
+// ヘルプ (用語説明) のテキスト集
+// ============================================================================
+
+class _HelpTexts {
+  static const pot = '''
+ポット (Pot) — テーブル中央に積まれた賭け金の合計。
+プリフロップで両者がチップを出してフロップに到達した時点での合計。
+このスポットでは 10 chips (= 5 + 5)。
+
+これから先のアクションでポットはさらに大きくなりうる。
+ベットサイズ "Bet75" などはこのポットを基準にした比率 (75% pot)。
+''';
+
+  static const stack = '''
+スタック (Stack) — プレイヤーの残りチップ。
+このスポットでは IP/OOP 両者が 95 chips。
+プリフロップで 5 chips ずつ出した想定で 100 → 95。
+
+スタックの大きさで「AllIn でどれだけ pressure をかけられるか」が変わる。
+ショートスタック (~30 chips) と ディープ (200 chips) では戦略は大きく異なる。
+''';
+
+  static const oop = '''
+OOP (Out Of Position) — ボタンより先に行動するプレイヤー。
+通常は SB / BB (このスポットでは BB)。
+情報が少ない状態でアクションを決めないといけないため不利。
+
+【レンジ表記】
+"QQ-22" は QQ から 22 まで全ペア。"AQs-A2s" は AQs から A2s までの全 A スーテッド。
+ハイフン無しの "JTs" は JTs だけ。
+
+BB の SRP (single raised pot = フラットコール) レンジには
+AA / KK / AKs は含まれない。それらはプリフロップで 3-bet で分離される。
+''';
+
+  static const ip = '''
+IP (In Position) — ボタン側のプレイヤー (このスポットでは BTN)。
+相手のアクションを見てから自分の手を決められるため有利。
+BTN のレンジには AA / KK / AKs なども含まれる
+(BB は 3-bet で AA を取るので、BTN は call されたらそれらが残らない)。
+''';
+
+  static const actions = '''
+アクションの種類:
+• Check  — ベットせず IP にターンを渡す。Pot を増やさない。
+• Fold   — 降りる。これまで賭けた分は失う。
+• Call   — 相手のベットに同額を払って続行。
+• Bet33  — ポットの 33% をベット (例: Pot 10 → Bet 3.3)。
+• Bet75  — ポットの 75%。バリュー寄り中サイズ。
+• Bet150 — ポットの 150% (オーバーベット)。ポラライズ戦略向き。
+• Raise  — 相手のベットに対しさらに上げる。
+• AllIn  — 残スタック全部をベット (このスポットでは 95 chips)。
+
+ベットサイズが大きいほど "ナッツとブラフの 2 極化 (polarized)" 戦略になる。
+''';
+
+  static const ev = '''
+EV (Expected Value, 期待値) — このスポットを大量回数プレイした
+ときに OOP が 1 hand あたり平均で得るチップ数 (+ なら有利、− なら不利)。
+
+例えば EV=4.158 chips は、
+「もし BB がこのスポットだけ何百万回もプレイすると、
+1 回あたり平均 4.158 chips ぶん手元が増える」という意味。
+
+ただしここにはポット維持分も含まれるため、純利益とは少しズレる
+(reach probability の取り方による)。
+''';
+
+  static const matrix = '''
+13×13 Starting-Hand Range Matrix:
+ポーカーの初期 2 枚 (全 1326 通り) を 169 種類の「ハンドクラス」
+に集約した表。
+
+【座標】
+左上=AA, 右下=22 (対角はペア)。
+右上三角形=スーテッド (例: AKs, AQs)。1 セル = 4 コンボ。
+左下三角形=オフスート (例: AKo, AQo)。1 セル = 12 コンボ。
+
+【色の意味】
+セル内を左から右に「混合戦略」を積み上げ表示:
+• 緑系  — Check / Call (受動)
+• 黄/橙 — Bet 小〜中サイズ (Bet33 / Bet75)
+• 赤   — Bet150 (オーバーベット)
+• 紫   — AllIn
+• 暗灰 — レンジ外 (該当コンボなし。レンジに含まれないか、
+         ボードのカードでブロックされてゼロ通り)
+
+セル幅全体で 100%。例えば「Check 80% / Bet75 20%」のハンドは
+セルの 8 割が緑、2 割がオレンジで描かれる。
+''';
+
+  static const board = '''
+ボード (Board) — 全プレイヤー共通のコミュニティカード。
+フロップ 3 枚 → ターン 1 枚 → リバー 1 枚と公開されていく。
+このソルバーが解いているのはフロップ確定時点の戦略。
+
+このソルバー上では「同じボードでもブロッカー (= 自分の手と被るカード)
+の関係でレンジから外れる組合せがある」点に注意。
+''';
+}
+
+// ============================================================================
 // 小コンポーネント
 // ============================================================================
+
+class _HelpButton extends StatelessWidget {
+  final String title;
+  final String body;
+  final Color? color;
+  final double size;
+
+  const _HelpButton({
+    required this.title,
+    required this.body,
+    this.color,
+    this.size = 16,
+  });
+
+  void _show(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _HelpSheet(title: title, body: body),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return InkResponse(
+      onTap: () => _show(context),
+      radius: 18,
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: Icon(
+          Icons.help_outline,
+          size: size,
+          color: color ?? Colors.black.withValues(alpha: 0.45),
+        ),
+      ),
+    );
+  }
+}
+
+class _HelpSheet extends StatelessWidget {
+  final String title;
+  final String body;
+  const _HelpSheet({required this.title, required this.body});
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              body.trim(),
+              style: const TextStyle(fontSize: 13, height: 1.6),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _LiveBadge extends StatelessWidget {
   const _LiveBadge();
@@ -489,7 +706,14 @@ class _MiniCardChip extends StatelessWidget {
 class _StatCard extends StatelessWidget {
   final String label;
   final String value;
-  const _StatCard({required this.label, required this.value});
+  final String? helpTitle;
+  final String? helpBody;
+  const _StatCard({
+    required this.label,
+    required this.value,
+    this.helpTitle,
+    this.helpBody,
+  });
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -501,14 +725,23 @@ class _StatCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              color: Colors.black.withValues(alpha: 0.55),
-              letterSpacing: 1.2,
-              fontWeight: FontWeight.w600,
-            ),
+          Row(
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Colors.black.withValues(alpha: 0.55),
+                  letterSpacing: 1.2,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (helpTitle != null && helpBody != null) ...[
+                const SizedBox(width: 4),
+                _HelpButton(
+                    title: helpTitle!, body: helpBody!, size: 14),
+              ],
+            ],
           ),
           const SizedBox(height: 6),
           Text(
@@ -531,6 +764,8 @@ class _RangeCard extends StatelessWidget {
   final Color bgColor;
   final Color borderColor;
   final List<String> tokens;
+  final String? helpTitle;
+  final String? helpBody;
 
   const _RangeCard({
     required this.title,
@@ -539,6 +774,8 @@ class _RangeCard extends StatelessWidget {
     required this.bgColor,
     required this.borderColor,
     required this.tokens,
+    this.helpTitle,
+    this.helpBody,
   });
 
   @override
@@ -555,17 +792,24 @@ class _RangeCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: borderColor,
-                    letterSpacing: 0.5,
-                  ),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: borderColor,
+                  letterSpacing: 0.5,
                 ),
               ),
+              if (helpTitle != null && helpBody != null) ...[
+                const SizedBox(width: 4),
+                _HelpButton(
+                    title: helpTitle!,
+                    body: helpBody!,
+                    color: borderColor,
+                    size: 14),
+              ],
+              const Spacer(),
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -687,7 +931,14 @@ class _SimpleCard extends StatelessWidget {
 class _EvCard extends StatelessWidget {
   final double value;
   final bool hasValue;
-  const _EvCard({required this.value, required this.hasValue});
+  final String? helpTitle;
+  final String? helpBody;
+  const _EvCard({
+    required this.value,
+    required this.hasValue,
+    this.helpTitle,
+    this.helpBody,
+  });
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -699,14 +950,26 @@ class _EvCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'EV 合計',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.7),
-              fontSize: 11,
-              letterSpacing: 1.2,
-              fontWeight: FontWeight.w600,
-            ),
+          Row(
+            children: [
+              Text(
+                'EV 合計',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.7),
+                  fontSize: 11,
+                  letterSpacing: 1.2,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (helpTitle != null && helpBody != null) ...[
+                const SizedBox(width: 4),
+                _HelpButton(
+                    title: helpTitle!,
+                    body: helpBody!,
+                    color: Colors.white.withValues(alpha: 0.6),
+                    size: 14),
+              ],
+            ],
           ),
           const SizedBox(height: 4),
           Row(
