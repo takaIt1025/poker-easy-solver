@@ -115,6 +115,20 @@ void main() {
       }
     });
 
+    test('該当 combo が無いセルは actionFreqs が空 (全 0 ベクトルではない)', () {
+      // AA だけを 1 つだけ入れる。他の 168 セルは「該当無し」になるはず。
+      final strategies = [
+        makeStrategy(cardsToComboIdx(48, 49), [1.0, 0.0]),
+      ];
+      final cells = aggregateStrategiesToCells(strategies);
+      final aa = cells.firstWhere((c) => c.row == 0 && c.col == 0);
+      expect(aa.actionFreqs, isNotEmpty);
+      // KK セル (該当 combo 無し) は空であるべき (= 紫埋めバグの再発防止)
+      final kk = cells.firstWhere((c) => c.row == 1 && c.col == 1);
+      expect(kk.actionFreqs, isEmpty,
+          reason: '該当 combo 無しセルは空リストでなければ最後アクション色で塗られてしまう');
+    });
+
     test('ラベル付け規約: 対角=ペア、右上=suited、左下=offsuit', () {
       final cells = aggregateStrategiesToCells([]);
       expect(cells.firstWhere((c) => c.row == 0 && c.col == 0).label, 'AA');

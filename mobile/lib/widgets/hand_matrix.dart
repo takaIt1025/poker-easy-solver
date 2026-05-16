@@ -283,11 +283,18 @@ List<HandCellData> aggregateStrategiesToCells(
     for (var col = 0; col < 13; col++) {
       final idx = row * 13 + col;
       final c = counts[idx];
-      final freqs = List<double>.filled(probsLen, 0.0);
+      // 該当 combo が無いセルは actionFreqs を **空** にする (= "empty cell")。
+      // 全 0 ベクトルにすると、描画側の「最後のアクションで右端まで埋める」処理
+      // (浮動小数誤差を吸収するための実装) が最後の色 (例: AllIn) でセル全体を
+      // 塗ってしまうため。
+      final List<double> freqs;
       if (c > 0) {
+        freqs = List<double>.filled(probsLen, 0.0);
         for (var k = 0; k < probsLen; k++) {
           freqs[k] = sums[idx][k] / c;
         }
+      } else {
+        freqs = const <double>[];
       }
       cells.add(HandCellData(
         row: row,
