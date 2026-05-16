@@ -37,28 +37,19 @@ class PokerTableView extends StatelessWidget {
     this.aspectRatio = 0.62,
   });
 
-  /// ポジションごとの楕円上の角度 (Flutter は y 下向きなので上は負 sin)。
-  static const _seatAngles = <String, double>{
-    'CO': -2.4,
-    'UTG': -1.0,
-    'BTN': -0.7,
-    'SB': 0.0,
-    'BB': 1.0,
-    'HJ': 2.4,
-  };
-
-  /// 画像のレイアウトに合わせた配置:
-  ///   上: UTG / BTN
-  ///   左: CO / HJ
-  ///   右: SB
-  ///   下: BB
-  static const _seatAnglesV2 = <String, double>{
-    'UTG': -1.6,    // 上左
-    'BTN': -0.6,    // 上右
-    'CO': math.pi - 0.5,  // 左 (やや上)
-    'SB': 0.0,      // 右
-    'HJ': math.pi - 1.6,  // 左下に近い → 実際は左
-    'BB': 1.2,      // 下右寄り
+  /// 6 等分 (60° 間隔) の楕円上配置。Flutter は y 下向きなので、上方向は負 sin。
+  /// 6 max ポーカーの慣習的な座席順 (反時計回りで BTN → CO → HJ → UTG → BB → SB)。
+  ///
+  ///        CO (左上)        BTN (右上)
+  ///   HJ (左)                       SB (右)
+  ///        UTG (左下)       BB (右下)
+  static final _seatAngles = <String, double>{
+    'CO': -2 * math.pi / 3,   // 左上 (120° ccw)
+    'BTN': -math.pi / 3,      // 右上 (60° ccw)
+    'SB': 0.0,                // 右
+    'BB': math.pi / 3,        // 右下 (60° cw)
+    'UTG': 2 * math.pi / 3,   // 左下 (120° cw)
+    'HJ': math.pi,            // 左
   };
 
   @override
@@ -113,13 +104,12 @@ class PokerTableView extends StatelessWidget {
   }
 
   Widget _seatPositioned(TableSeat seat, double w, double h) {
-    final angle = _seatAnglesV2[seat.position] ?? _seatAngles[seat.position] ?? 0;
-    final innerW = w - 32;
-    final innerH = h - 40;
+    final angle = _seatAngles[seat.position] ?? 0;
     final cx = w / 2;
     final cy = h / 2;
-    final rx = innerW * 0.46;
-    final ry = innerH * 0.50;
+    // 席チップが楕円の縁にちょうど跨るよう、半径は領域より少し小さく。
+    final rx = w * 0.44;
+    final ry = h * 0.42;
     const seatW = 70.0;
     const seatH = 48.0;
     final dx = rx * math.cos(angle);
