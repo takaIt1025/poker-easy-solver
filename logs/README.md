@@ -8,6 +8,7 @@
 
 時系列順 (新しい順):
 
+- [2026-05-16-11-cfrplus-paper-note.md](2026-05-16-11-cfrplus-paper-note.md) — Tammelin 2014 (CFR+) 論文要点メモと用語集追加
 - [2026-05-16-10-br-dp-rewrite.md](2026-05-16-10-br-dp-rewrite.md) — Best Response を情報集合 DP に書き換え (Leduc スケーラビリティ準備)
 - [2026-05-16-09-kuhn-article.md](2026-05-16-09-kuhn-article.md) — Kuhn 均衡戦略の解説記事を docs/articles/ に作成
 - [2026-05-16-08-exploitability-convergence-plot.md](2026-05-16-08-exploitability-convergence-plot.md) — Best Response / Exploitability 実装と CFR 収束プロット

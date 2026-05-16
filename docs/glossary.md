@@ -6,6 +6,7 @@
 
 英語表記:
 
+- [Alternating updates](#交互更新-alternating-updates)
 - [Behavior strategy](#行動戦略-behavior-strategy)
 - [Best response](#ベスト応答-best-response)
 - [c-bet (Continuation bet)](#c-bet-continuation-bet)
@@ -18,6 +19,7 @@
 - [GTO](#gto-game-theory-optimal)
 - [Heads-up (HU)](#hu-heads-up)
 - [Information set (infoset)](#情報集合-information-set-infoset)
+- [Linear averaging](#線形重み付き平均-linear-averaging)
 - [Mixed / Pure strategy](#戦略-strategy)
 - [Nash equilibrium](#ナッシュ均衡-nash-equilibrium)
 - [Normal-form game](#正規形ゲーム-normal-form-game)
@@ -25,6 +27,7 @@
 - [Range](#レンジ-range)
 - [Regret](#後悔-regret)
 - [Regret Matching](#regret-matching)
+- [Regret Matching+](#regret-matching-1)
 - [SRP / 3bet pot](#srp--3bet-pot)
 - [Strategy profile](#戦略プロファイル-strategy-profile)
 - [Zero-sum game](#ゼロ和ゲーム-zero-sum-game)
@@ -93,6 +96,21 @@
 
 ### Regret Matching
 累積後悔に比例した確率で次の行動を選ぶ手法。「後悔が大きい行動ほど次は多く取る」。正規形ゲームではこれを繰り返すと平均戦略がナッシュ均衡に収束する。
+
+### Regret Matching+
+CFR+ で使う改良版。累積後悔そのものを毎反復で `max(0, ·)` にクリップする (Vanilla CFR は戦略生成時のみクリップ)。
+「過去の悪い経験」が将来の柔軟な再評価を妨げないため、実用上の収束が大幅に速くなる。
+
+### 交互更新 (Alternating updates)
+CFR+ で採用される更新方式。1反復で **片方のプレイヤーの後悔だけ** 更新し、次の反復でもう一方を更新する。
+Vanilla CFR は両プレイヤー同時更新だが、交互にすることで相手の最新戦略への応答が早くなり、実測の収束が速い。
+
+### 線形重み付き平均 (Linear averaging)
+CFR+ で採用される平均戦略の重み付け。反復 `t` の戦略に重み `t` を付けて平均する (Vanilla CFR は等重み)。
+後半の精緻化された戦略を重視できる。
+```
+σ̄^T(I, a) = Σ_t t · π_i^{σ^t}(I) · σ^t(I, a) / Σ_t t · π_i^{σ^t}(I)
+```
 
 ### 反実仮想値 (Counterfactual value)
 情報集合 `I` で「自分はこの情報集合に来るつもりだった」と仮定したときの期待利得。**相手の到達確率だけで重み付け** するのが特徴。
