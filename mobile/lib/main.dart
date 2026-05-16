@@ -180,21 +180,30 @@ class _SpotDetailScreenState extends State<SpotDetailScreen> {
   }
 
   Widget _legend(List<String> labels, List<Color> colors) {
+    final entries = <(String, Color)>[
+      for (var i = 0; i < labels.length; i++) (labels[i], colors[i]),
+      // 該当 combo が無いセル (レンジ外 / ボードブロック) は暗灰色で塗る。
+      // hand_matrix.dart::_HandMatrixPainter の emptyPaint と同じ色。
+      ('レンジ外', const Color(0xFF2A2A2A)),
+    ];
     return Wrap(
       spacing: 8,
       runSpacing: 4,
       children: [
-        for (var i = 0; i < labels.length; i++)
+        for (final (label, color) in entries)
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
                 width: 14,
                 height: 14,
-                color: colors[i],
+                decoration: BoxDecoration(
+                  color: color,
+                  border: Border.all(color: Colors.black26, width: 0.5),
+                ),
               ),
               const SizedBox(width: 4),
-              Text(labels[i], style: const TextStyle(fontSize: 12)),
+              Text(label, style: const TextStyle(fontSize: 12)),
             ],
           ),
       ],
