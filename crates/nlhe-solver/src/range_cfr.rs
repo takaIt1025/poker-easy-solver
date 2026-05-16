@@ -15,6 +15,7 @@ use std::collections::HashMap;
 
 use eval::{Card, Range};
 use game_nlhe::{Action, PostflopGame};
+use rayon::prelude::*;
 
 use crate::batch_pair_equity;
 
@@ -159,10 +160,10 @@ impl NLHERangeCFRTrainer {
                 }).sum()
             }
             _ => {
-                // ショーダウン
+                // ショーダウン (par_iter 並列化)
                 let pot = state.pot as f64;
                 let c = state.committed[0] as f64;
-                self.active_oop.iter().map(|&(i, mi)| {
+                self.active_oop.par_iter().map(|&(i, mi)| {
                     self.active_ip.iter()
                         .filter(|&&(_, mj)| mi & mj == 0)
                         .map(|&(j, _)| {
@@ -280,12 +281,17 @@ impl NLHERangeCFRTrainer {
         }
 
         // 4. OOP の counterfactual reach: sum_{j not conflict i} reach_ip[j]
+        let cf_reach_vec: Vec<(usize, f64)> = self.active_oop.par_iter()
+            .map(|&(i, mi)| {
+                let cf: f64 = self.active_ip.iter()
+                    .filter(|&&(_, mj)| mi & mj == 0)
+                    .map(|&(j, _)| reach_ip[j])
+                    .sum();
+                (i, cf)
+            })
+            .collect();
         let mut cf_reach = vec![0.0f64; NUM_COMBOS];
-        for &(i, mi) in &self.active_oop {
-            for &(j, mj) in &self.active_ip {
-                if mi & mj == 0 { cf_reach[i] += reach_ip[j]; }
-            }
-        }
+        for (i, cf) in cf_reach_vec { cf_reach[i] = cf; }
 
         // 5. regret (CFR+) & strategy sum 更新
         {
@@ -330,41 +336,57 @@ impl NLHERangeCFRTrainer {
 
         // 3. OOP 価値: v_oop[i] = sum_a (cf_reach_i_new_a / cf_reach_i) * child_val[a][i]
         //    cf_reach_i_new_a = sum_{j not conflict i} reach_ip[j] * sigma_ip(j, a)
+        let oop_val_vec: Vec<(usize, f64)> = self.active_oop.par_iter()
+            .map(|&(i, mi)| {
+                let cf_i: f64 = self.active_ip.iter()
+                    .filter(|&&(_, mj)| mi & mj == 0)
+                    .map(|&(j, _)| reach_ip[j])
+                    .sum();
+                if cf_i <= 0.0 { return (i, 0.0); }
+                let val: f64 = self.active_ip.iter().enumerate()
+                    .filter(|(_, &(_, mj))| mi & mj == 0)
+                    .map(|(ip_pos, &(j, _))| {
+                        let w = reach_ip[j] / cf_i;
+                        let s = &strats_ip[ip_pos].1;
+                        child_vals.iter().enumerate()
+                            .map(|(a, cv)| w * s[a] * cv[i])
+                            .sum::<f64>()
+                    })
+                    .sum();
+                (i, val)
+            })
+            .collect();
         let mut oop_val = vec![0.0f64; NUM_COMBOS];
-        for &(i, mi) in &self.active_oop {
-            let mut cf_i = 0.0f64;
-            for &(j, mj) in &self.active_ip {
-                if mi & mj == 0 { cf_i += reach_ip[j]; }
-            }
-            if cf_i <= 0.0 { continue; }
-            // ip_pos → strats_ip[ip_pos] = (j, Vec<f64>)
-            for (ip_pos, &(j, mj)) in self.active_ip.iter().enumerate() {
-                if mi & mj != 0 { continue; }
-                let w = reach_ip[j] / cf_i;
-                let s = &strats_ip[ip_pos].1;
-                for (a, cv) in child_vals.iter().enumerate() {
-                    oop_val[i] += w * s[a] * cv[i];
-                }
-            }
-        }
+        for (i, v) in oop_val_vec { oop_val[i] = v; }
 
         // 4. IP の counterfactual 価値 (per-action) と regret 更新
         //    ip_action_val[a][j] = -(sum_{i not conflict j} reach_oop[i] * child_val[a][i]) / cf_j
-        let mut cf_reach_j = vec![0.0f64; NUM_COMBOS];
-        // ip_action_vals[a][j]
-        let mut ip_action_vals: Vec<Vec<f64>> = vec![vec![0.0; NUM_COMBOS]; na];
-
-        for &(j, mj) in &self.active_ip {
-            for &(i, mi) in &self.active_oop {
-                if mi & mj == 0 {
-                    cf_reach_j[j] += reach_oop[i];
-                    for (a, cv) in child_vals.iter().enumerate() {
-                        ip_action_vals[a][j] -= reach_oop[i] * cv[i];
+        // par_iter で各 IP コンボを独立に計算
+        let ip_cf_vals: Vec<(usize, f64, Vec<f64>)> = self.active_ip.par_iter()
+            .map(|&(j, mj)| {
+                let mut cf_j = 0.0f64;
+                let mut action_sums = vec![0.0f64; na];
+                for &(i, mi) in &self.active_oop {
+                    if mi & mj == 0 {
+                        cf_j += reach_oop[i];
+                        for (a, cv) in child_vals.iter().enumerate() {
+                            action_sums[a] -= reach_oop[i] * cv[i];
+                        }
                     }
                 }
-            }
-            if cf_reach_j[j] > 0.0 {
-                for a in 0..na { ip_action_vals[a][j] /= cf_reach_j[j]; }
+                if cf_j > 0.0 {
+                    for a in 0..na { action_sums[a] /= cf_j; }
+                }
+                (j, cf_j, action_sums)
+            })
+            .collect();
+
+        let mut cf_reach_j = vec![0.0f64; NUM_COMBOS];
+        let mut ip_action_vals: Vec<Vec<f64>> = vec![vec![0.0; NUM_COMBOS]; na];
+        for (j, cf_j, action_sums) in ip_cf_vals {
+            cf_reach_j[j] = cf_j;
+            for (a, v) in action_sums.into_iter().enumerate() {
+                ip_action_vals[a][j] = v;
             }
         }
 
@@ -402,24 +424,31 @@ impl NLHERangeCFRTrainer {
                 for &(i, _) in &self.active_oop { vals[i] = gain; }
             }
             _ => {
-                // ショーダウン: reach_ip で重み付けした equity
-                for &(i, mi) in &self.active_oop {
-                    let mut cf_i = 0.0f64;
-                    let mut weighted_eq = 0.0f64;
-                    for &(j, mj) in &self.active_ip {
-                        if mi & mj != 0 { continue; }
-                        let w = reach_ip[j];
-                        if w <= 0.0 { continue; }
-                        cf_i += w;
-                        if let Some(&eq) = self.pair_equity.get(&(i, j)) {
-                            weighted_eq += w * eq;
+                // ショーダウン: reach_ip で重み付けした equity (par_iter 並列化)
+                let pot = state.pot as f64;
+                let committed = state.committed[0] as f64;
+                let showdown_vals: Vec<(usize, f64)> = self.active_oop.par_iter()
+                    .filter_map(|&(i, mi)| {
+                        let mut cf_i = 0.0f64;
+                        let mut weighted_eq = 0.0f64;
+                        for &(j, mj) in &self.active_ip {
+                            if mi & mj != 0 { continue; }
+                            let w = reach_ip[j];
+                            if w <= 0.0 { continue; }
+                            cf_i += w;
+                            if let Some(&eq) = self.pair_equity.get(&(i, j)) {
+                                weighted_eq += w * eq;
+                            }
                         }
-                    }
-                    if cf_i > 0.0 {
-                        let eq = weighted_eq / cf_i;
-                        vals[i] = eq * state.pot as f64 - state.committed[0] as f64;
-                    }
-                }
+                        if cf_i > 0.0 {
+                            let eq = weighted_eq / cf_i;
+                            Some((i, eq * pot - committed))
+                        } else {
+                            None
+                        }
+                    })
+                    .collect();
+                for (i, v) in showdown_vals { vals[i] = v; }
             }
         }
         vals

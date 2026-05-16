@@ -15,6 +15,7 @@
 use std::collections::HashMap;
 
 use eval::{Card, Range, evaluate_7card};
+use rayon::prelude::*;
 
 pub mod range_cfr;
 use game_nlhe::{Action, PostflopGame};
@@ -47,9 +48,6 @@ pub fn batch_pair_equity(
     let remaining: Vec<Card> = (0u8..52).map(Card).filter(|c| board_mask & (1u64 << c.0) == 0).collect();
     let runouts_needed = 5 - board.len();
 
-    let mut wins: HashMap<(usize, usize), f64> = HashMap::new();
-    let mut counts: HashMap<(usize, usize), u64> = HashMap::new();
-
     if runouts_needed == 0 {
         // ボードが 5 枚確定: ランアウトなし、直接比較
         let full_board: [Card; 5] = board.try_into().expect("board must be 5 cards");
@@ -71,6 +69,8 @@ pub fn batch_pair_equity(
                 (*idx, mask, s)
             }).collect();
 
+        let mut wins: HashMap<(usize, usize), f64> = HashMap::new();
+        let mut counts: HashMap<(usize, usize), u64> = HashMap::new();
         for &(i, ma, sa) in &oop_s {
             for &(j, mb, sb) in &ip_s {
                 if ma & mb != 0 { continue; }
@@ -79,47 +79,70 @@ pub fn batch_pair_equity(
                 if sa > sb { *w += 1.0; } else if sa == sb { *w += 0.5; }
             }
         }
+        wins.into_iter()
+            .filter_map(|(k, w)| counts.get(&k).map(|&c| (k, w / c as f64)))
+            .collect()
     } else {
-        // ランアウトを全列挙 (C(49,2)=1081 for フロップ固定)
+        // ランアウトを事前収集してから par_iter で並列処理
+        let mut all_runouts: Vec<Vec<Card>> = Vec::new();
         let mut runout_buf = vec![Card(0u8); runouts_needed];
         enumerate_combos(&remaining, runouts_needed, 0, 0, &mut runout_buf, &mut |runout| {
-            let runout_mask: u64 = runout.iter().fold(0u64, |m, c| m | (1u64 << c.0));
-            let full_mask = board_mask | runout_mask;
-
-            let mut full_board = [Card(0u8); 5];
-            for (k, &c) in board.iter().enumerate() { full_board[k] = c; }
-            for (k, &c) in runout.iter().enumerate() { full_board[board.len() + k] = c; }
-
-            let oop_s: Vec<(usize, u64, u32)> = active_oop.iter()
-                .filter(|(_, c1, c2)| full_mask & ((1u64 << c1.0) | (1u64 << c2.0)) == 0)
-                .map(|(idx, c1, c2)| {
-                    let mask = (1u64 << c1.0) | (1u64 << c2.0);
-                    let s = evaluate_7card(&[*c1, *c2, full_board[0], full_board[1], full_board[2], full_board[3], full_board[4]]);
-                    (*idx, mask, s)
-                }).collect();
-
-            let ip_s: Vec<(usize, u64, u32)> = active_ip.iter()
-                .filter(|(_, c1, c2)| full_mask & ((1u64 << c1.0) | (1u64 << c2.0)) == 0)
-                .map(|(idx, c1, c2)| {
-                    let mask = (1u64 << c1.0) | (1u64 << c2.0);
-                    let s = evaluate_7card(&[*c1, *c2, full_board[0], full_board[1], full_board[2], full_board[3], full_board[4]]);
-                    (*idx, mask, s)
-                }).collect();
-
-            for &(i, ma, sa) in &oop_s {
-                for &(j, mb, sb) in &ip_s {
-                    if ma & mb != 0 { continue; }
-                    *counts.entry((i, j)).or_insert(0) += 1;
-                    let w = wins.entry((i, j)).or_insert(0.0);
-                    if sa > sb { *w += 1.0; } else if sa == sb { *w += 0.5; }
-                }
-            }
+            all_runouts.push(runout.to_vec());
         });
-    }
 
-    wins.into_iter()
-        .filter_map(|(k, w)| counts.get(&k).map(|&c| (k, w / c as f64)))
-        .collect()
+        // 各ランアウトを並列処理し、局所的な (wins, counts) を返す
+        let local_results: Vec<HashMap<(usize, usize), (f64, u64)>> = all_runouts
+            .par_iter()
+            .map(|runout| {
+                let runout_mask: u64 = runout.iter().fold(0u64, |m, c| m | (1u64 << c.0));
+                let full_mask = board_mask | runout_mask;
+
+                let mut full_board = [Card(0u8); 5];
+                for (k, &c) in board.iter().enumerate() { full_board[k] = c; }
+                for (k, &c) in runout.iter().enumerate() { full_board[board.len() + k] = c; }
+
+                let oop_s: Vec<(usize, u64, u32)> = active_oop.iter()
+                    .filter(|(_, c1, c2)| full_mask & ((1u64 << c1.0) | (1u64 << c2.0)) == 0)
+                    .map(|(idx, c1, c2)| {
+                        let mask = (1u64 << c1.0) | (1u64 << c2.0);
+                        let s = evaluate_7card(&[*c1, *c2, full_board[0], full_board[1], full_board[2], full_board[3], full_board[4]]);
+                        (*idx, mask, s)
+                    }).collect();
+
+                let ip_s: Vec<(usize, u64, u32)> = active_ip.iter()
+                    .filter(|(_, c1, c2)| full_mask & ((1u64 << c1.0) | (1u64 << c2.0)) == 0)
+                    .map(|(idx, c1, c2)| {
+                        let mask = (1u64 << c1.0) | (1u64 << c2.0);
+                        let s = evaluate_7card(&[*c1, *c2, full_board[0], full_board[1], full_board[2], full_board[3], full_board[4]]);
+                        (*idx, mask, s)
+                    }).collect();
+
+                let mut local: HashMap<(usize, usize), (f64, u64)> = HashMap::new();
+                for &(i, ma, sa) in &oop_s {
+                    for &(j, mb, sb) in &ip_s {
+                        if ma & mb != 0 { continue; }
+                        let e = local.entry((i, j)).or_insert((0.0, 0));
+                        e.1 += 1;
+                        if sa > sb { e.0 += 1.0; } else if sa == sb { e.0 += 0.5; }
+                    }
+                }
+                local
+            })
+            .collect();
+
+        // 結果をマージ
+        let mut wins: HashMap<(usize, usize), f64> = HashMap::new();
+        let mut counts: HashMap<(usize, usize), u64> = HashMap::new();
+        for local in local_results {
+            for ((i, j), (w, c)) in local {
+                *wins.entry((i, j)).or_insert(0.0) += w;
+                *counts.entry((i, j)).or_insert(0) += c;
+            }
+        }
+        wins.into_iter()
+            .filter_map(|(k, w)| counts.get(&k).map(|&c| (k, w / c as f64)))
+            .collect()
+    }
 }
 
 // ─── NLHEPostflopGame ──────────────────────────────────────────────────────

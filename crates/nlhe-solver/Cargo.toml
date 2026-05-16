@@ -10,3 +10,4 @@ authors.workspace = true
 game-nlhe = { path = "../game-nlhe" }
 eval = { path = "../eval" }
 solver-core = { path = "../solver-core" }
+rayon = "1"
