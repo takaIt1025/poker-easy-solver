@@ -329,6 +329,28 @@ mod tests {
         }
     }
 
+    /// Dart 側 (`mobile/test/combo_index_golden_test.dart`) と一致させるためのゴールデン値。
+    /// Dart の `formatComboIndex` を Rust と完全互換に保つための仕様固定テスト。
+    /// 規約: `idx = h * (h - 1) / 2 + l` (h > l), Card = rank*4 + suit, "23456789TJQKA" / "cdhs"
+    #[test]
+    fn combo_index_golden_values_for_cross_language_check() {
+        let cases: &[(usize, &str, &str)] = &[
+            (0, "2d", "2c"),
+            (1, "2h", "2c"),
+            (2, "2h", "2d"),
+            (50, "4h", "3d"),
+            (100, "5h", "4d"),
+            (500, "Tc", "3c"),
+            (1000, "Kd", "4h"),
+            (1325, "As", "Ah"),
+        ];
+        for &(idx, hi, lo) in cases {
+            let (h, l) = index_to_combo(idx);
+            assert_eq!(format!("{}", h), hi, "idx {idx} higher");
+            assert_eq!(format!("{}", l), lo, "idx {idx} lower");
+        }
+    }
+
     #[test]
     fn full_range_has_1326_combos() {
         let r = Range::full();

@@ -38,6 +38,9 @@ dependencies:
   # Phase 4 シリアライズ層: Rust solution-export で生成された .pb を読む
   protobuf: ^6.0.0
 
+  # 状態管理 (Phase 4 設計書で採用決定)
+  flutter_riverpod: ^2.6.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
