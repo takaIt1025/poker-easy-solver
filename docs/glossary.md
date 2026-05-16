@@ -7,30 +7,48 @@
 英語表記:
 
 - [Alternating updates](#交互更新-alternating-updates)
+- [Average strategy](#平均戦略-average-strategy)
 - [Behavior strategy](#行動戦略-behavior-strategy)
 - [Best response](#ベスト応答-best-response)
+- [Bet sizing](#ベットサイジング-bet-sizing)
+- [Blocker](#ブロッカー-blocker)
+- [Board texture](#ボードテクスチャー-board-texture)
 - [c-bet (Continuation bet)](#c-bet-continuation-bet)
 - [CFR / CFR+ / MCCFR / Deep CFR](#5-アルゴリズム名)
 - [Chance Sampling MCCFR](#5-アルゴリズム名)
+- [Combo](#コンボ-combo)
 - [Counterfactual regret](#反実仮想後悔-counterfactual-regret)
 - [Counterfactual value](#反実仮想値-counterfactual-value)
+- [Donk bet](#ドンクベット-donk-bet)
+- [Equity](#エクイティ-equity)
+- [EV (Expected Value)](#ev-期待値-expected-value)
 - [External Sampling MCCFR](#5-アルゴリズム名)
 - [ε-Nash 均衡](#ε-nash-均衡)
 - [Exploitability](#exploitability-搾取可能性)
 - [Extensive-form game (EFG)](#展開形ゲーム-extensive-form-game-efg)
+- [Flush draw / Straight draw](#フラッシュドロー--ストレートドロー-flush-draw--straight-draw)
 - [GTO](#gto-game-theory-optimal)
 - [Heads-up (HU)](#hu-heads-up)
 - [Information set (infoset)](#情報集合-information-set-infoset)
+- [IP / OOP (In Position / Out of Position)](#ip--oop-in-position--out-of-position)
 - [Linear averaging](#線形重み付き平均-linear-averaging)
 - [Mixed / Pure strategy](#戦略-strategy)
 - [Nash equilibrium](#ナッシュ均衡-nash-equilibrium)
+- [NLHE (No-Limit Hold'em)](#nlhe-no-limit-holdem)
 - [Normal-form game](#正規形ゲーム-normal-form-game)
 - [Outcome Sampling MCCFR](#5-アルゴリズム名)
+- [Overbet](#オーバーベット-overbet)
+- [Pair-iteration CFR / Range-based CFR](#pair-iteration-cfr--range-based-cfr)
 - [Polarized / Merged](#ポラライズ--マージ-polarized--merged)
+- [Raise cap](#レイズキャップ-raise-cap)
 - [Range](#レンジ-range)
+- [Reach probability](#到達確率-reach-probability)
 - [Regret](#後悔-regret)
 - [Regret Matching](#regret-matching)
 - [Regret Matching+](#regret-matching-1)
+- [Runout](#ランアウト-runout)
+- [Slow play](#スロープレイ-slow-play)
+- [SPR (Stack-to-Pot Ratio)](#spr-スタックポット比-stack-to-pot-ratio)
 - [SRP / 3bet pot](#srp--3bet-pot)
 - [Strategy profile](#戦略プロファイル-strategy-profile)
 - [Zero-sum game](#ゼロ和ゲーム-zero-sum-game)
@@ -180,11 +198,110 @@ CFR の実行中の現在戦略 `σ^t` 自体は振動して均衡に収束し�
 - **SRP (Single Raised Pot)**: プリフロップで誰かが1回だけレイズして決着したポット
 - **3bet pot**: プリフロップで再レイズ (3bet) が入って決着したポット
 
+### NLHE (No-Limit Hold'em)
+ノーリミット・ホールデム。各プレイヤーに 2 枚の手札 (ホールカード) を配り、共通の 5 枚 (ボード) と組み合わせる最強ポーカー形式。「ノーリミット」はベット額の上限がないことを意味する。本プロジェクトの Phase 3 以降の対象ゲーム。
+
+### IP / OOP (In Position / Out of Position)
+- **IP (In Position)**: ポストフロップで後に行動するプレイヤー。相手のアクションを見てから決断できるため情報優位。通常はプリフロップのアグレッサー (例: BTN)
+- **OOP (Out of Position)**: ポストフロップで先に行動するプレイヤー。情報劣位。通常はコーラー (例: BB)
+
+情報優位は勝率に直結するため、ポジションはポーカー戦略の最重要要素の一つ。
+
+### エクイティ (Equity)
+ショーダウンしたときの期待勝率 (0〜1 または 0〜100%)。
+例: ポケット AA vs KK のフロップ前エクイティは AA ≈ 82%。
+CFR ではターミナルノードの報酬計算に使う。フロップ固定の場合はターン+リバーの全 runout に対して平均する。
+
+### EV (期待値; Expected Value)
+ある行動・戦略をとったときの平均利得。長期的な収支の見込み。
+例: ブラフコールが EV+ = コールしたほうが長期的に得。
+CFR の目的は自分の EV を最大化する均衡戦略を求めること。
+
+### コンボ (Combo)
+ホールカードの具体的な 2 枚のカードの組み合わせ。
+例: AA は 6 combo (Ah-Ad, Ah-Ac, Ah-As, Ad-Ac, Ad-As, Ac-As)。AKs は 4 combo。52 枚デッキの全 combo 数は C(52,2) = 1326。
+「レンジ」は combo の集合として表現される。
+
+### ブロッカー (Blocker)
+手札にあることで、相手が特定のハンドを持つ確率を下げるカード。
+例: Ah を持っていると相手の AA や Ad-Xd (ナッツフラッシュ) の combo 数が減る。
+CFR ではボードカードや自分のホールカードを「ブロック」されたとして combo を除外する。
+
+### ボードテクスチャー (Board texture)
+フロップ・ターン・リバーのカードの性質。
+- **ドライ (Dry)**: ドローが少なく、強いハンドが変わりにくい (例: A-7-2 rainbow)
+- **ウェット (Wet)**: フラッシュドローやストレートドローが豊富 (例: T-9-8 two-tone)
+ウェットなボードほど相手のレンジが広くなり、GTO 戦略が複雑になる。
+
+### ランアウト (Runout)
+フロップ後に出るターン・リバーのカード。「ランアウトを列挙する」= 残りデッキからの全組み合わせを計算する。
+フロップ固定で残り 49 枚から 2 枚 = C(49,2) = 1081 通りのランアウトが存在する。
+
+### フラッシュドロー / ストレートドロー (Flush draw / Straight draw)
+- **フラッシュドロー (FD)**: 同スーツが 4 枚揃い、あと 1 枚で完成するドロー (成立確率 ≈ 35%)
+- **ストレートドロー (SD)**: 連番が 4 枚揃い連続、あと 1 枚で完成 (OESD ≈ 31%)
+- **ガットショット**: 連番の途中が 1 枚欠ける 4 枚のドロー (≈ 16%)
+ドローを持つハンドは「エクイティ + フォールドエクイティ」で大きくベットする戦略が均衡上頻出する。
+
+### ドンクベット (Donk bet)
+OOP プレイヤーが、前のストリートのアグレッサー (IP) を待たずに先制ベットすること。
+均衡上は頻度が低くなることが多いが、ナッツハンドやドローのポラライズされたレンジで使われる。
+
+### オーバーベット (Overbet)
+ポットサイズを超えるベット (100%+)。極端にポラライズされたレンジ (ナッツ or ブラフ) で使用。
+相手は良いポットオッズを得られないため、ナッツ頻度が高いと判断できなければ降りる必要がある。
+本プロジェクトでは Bet150% (ポットの 150%) や AllIn (全額) がオーバーベットに該当する。
+
+### スロープレイ (Slow play)
+非常に強いハンドをあえて小さくベット、またはチェックして相手をポットに引き込む戦略。
+均衡上は過剰なスロープレイは損 (将来のバレットを失う) だが、特定のボード・スタック深さでは最適になる。
+例: TT セット on T-9-6 — 相手のドローがより完成したときに大きく稼げる。
+
 ### ポジション (Position)
 BTN (ボタン), CO (カットオフ), HJ (ハイジャック), MP (ミドル), UTG (アンダー・ザ・ガン), SB (スモールブラインド), BB (ビッグブラインド) などのテーブル上の席。アクション順や情報優位に影響する。
 
 ### HU (Heads-up)
 2人ヘッズアップ。多くの理論研究は HU が前提。
+
+### ベットサイジング (Bet sizing)
+ベット額の設定。ポット比 (33%, 75%, 150%) で表現することが多い。
+小サイズ (33%) はレンジ全体でベット可能 (レンジベット)、大サイズ (75%+) はポラライズされたレンジ向け。
+サイズの選択が均衡戦略に大きく影響するため、ソルバーでは複数サイズを設定してゲーム木を構築する。
+
+### SPR (スタックポット比; Stack-to-Pot Ratio)
+実効スタック ÷ ポット。残りのベットの余地を示す指標。
+- SPR が高い (例: 10+): 複数ストリートにわたるプレイが重要
+- SPR が低い (例: 1-2): フロップで全額入れることが多い
+本プロジェクトのデフォルト設定 (pot=10, stack=95) は SPR ≈ 9.5 で典型的な SRP 相当。
+
+---
+
+## 7. 実装概念 (CFR エンジン固有)
+
+### 到達確率 (Reach probability)
+ゲームのある局面 (履歴 `h`) に「どれだけの確率で到達するか」。
+両プレイヤーとチャンス (カードの配り方) の行動確率の積で決まる。
+CFR の regret 更新では「相手の到達確率 (= 反実仮想到達確率)」と「自分の到達確率」を別々に管理する。
+
+### Pair-iteration CFR / Range-based CFR
+
+| 手法 | 概要 | 計算量 |
+|---|---|---|
+| **Pair-iteration CFR** | 全 (OOP combo, IP combo) ペアを chance outcome として列挙し、ペアごとに既存の CFRTrainer を実行する最もシンプルな実装 | O(M² × ゲーム木 × 反復) |
+| **Range-based CFR** | reach 確率ベクトルを全コンボ分まとめて伝搬し、ゲーム木を 1 回走査する高速版。1 反復あたり HashMap ルックアップが M² 回 → 1 回 (ノードあたり) に削減 | O(M² × ゲーム木 × 反復) だが定数倍が ~20× 小さい |
+
+`M` = アクティブ combo 数 (例: 200)。本プロジェクトで実測 197s → 9.7s (20×) の高速化を達成。
+
+### レイズキャップ (Raise cap)
+1 ストリートに許容するレイズ回数の上限。`raise_cap = 1` はベット → レイズ → コール/フォールドまでで、それ以上のレイズを禁止する。
+ゲーム木の深さを制限し、計算量を現実的に保つための設定。商用ソルバーでは通常 1〜2。
+
+### Regret sum / Strategy sum (後悔累積 / 戦略累積)
+CFR ノードの内部状態:
+- **Regret sum**: 各アクションへの累積後悔量。CFR の regret matching はこれから現在戦略を計算する
+- **Strategy sum**: 各反復での戦略の加重累積。この正規化が「平均戦略 (GTO に収束する最終出力)」になる
+
+現在戦略 (振動する) と平均戦略 (収束する) は別物。出力するのは常に平均戦略。
 
 ---
 
@@ -195,13 +312,26 @@ BTN (ボタン), CO (カットオフ), HJ (ハイジャック), MP (ミドル), 
   ├─ 正規形ゲーム ──── 後悔最小化 (Regret Matching) で均衡に収束
   └─ 展開形ゲーム
        ├─ 完備情報 (将棋・チェス) ──── ミニマックス等
-       └─ 不完備情報 (ポーカー)
-            ├─ 状態の集まり = 情報集合
-            ├─ 戦略は情報集合ごとに定義
+       └─ 不完備情報 (NLHE ポーカー)
+            ├─ 情報集合 = プレイヤーが区別できない状態の集合
+            ├─ 戦略 = 情報集合ごとの行動確率 (行動戦略)
+            ├─ レンジ = combo の集合 (エクイティで評価)
             └─ アルゴリズム: CFR (反実仮想後悔の最小化)
+                ├─ 到達確率 (reach) を伝搬
                 ├─ 各情報集合で独立に Regret Matching
-                ├─ 平均戦略を取る
-                └─ ε-Nash 均衡に収束
+                ├─ regret_sum → 現在戦略 / strategy_sum → 平均戦略
+                └─ 平均戦略が ε-Nash 均衡に収束
+
+ポーカーゲーム構造 (NLHE ポストフロップ)
+  IP (後行, 情報優位)  vs  OOP (先行, 情報劣位)
+  ├─ ボードテクスチャー → どちらのレンジに有利か
+  ├─ エクイティ = ランアウト全列挙での combo 別勝率
+  ├─ ベットサイジング: Bet33 / Bet75 / Bet150 / AllIn
+  │    └─ サイズが多いほど均衡が精緻化、ゲーム木が深くなる
+  └─ GTO 戦略の特徴
+       ├─ チェック: OOP は不利なボードで多用
+       ├─ ポラライズ: オーバーベット = ナッツ or ブラフ
+       └─ スロープレイ: 状況によりチェックで遅らせる
 ```
 
 ---
