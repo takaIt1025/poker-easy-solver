@@ -45,3 +45,7 @@ artifacts/
 *.pdf
 *.npy
 *.npz
+
+# Rust
+target/
+Cargo.lock

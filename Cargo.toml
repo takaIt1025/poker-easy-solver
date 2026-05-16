@@ -1,0 +1,13 @@
+[workspace]
+members = ["crates/*"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "MIT"
+authors = ["TakayaIto"]
+
+[workspace.dependencies]
+# 共通依存 (各クレートが必要に応じて enable)
+anyhow = "1"

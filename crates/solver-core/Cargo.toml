@@ -1,0 +1,7 @@
+[package]
+name = "solver-core"
+description = "Vanilla CFR / CFR+ trainer with a generic Game trait."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+authors.workspace = true
