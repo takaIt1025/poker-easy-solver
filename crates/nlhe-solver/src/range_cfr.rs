@@ -67,6 +67,8 @@ pub struct NLHERangeCFRTrainer {
     pub postflop: PostflopGame,
     pub range_oop: Range,
     pub range_ip: Range,
+    /// 学習時に渡されたボードカード列 (シリアライズ層が参照する)。
+    pub board: Vec<Card>,
     pair_equity: HashMap<(usize, usize), f64>,
     /// (combo_idx, card_mask_u64) for active OOP combos
     active_oop: Vec<(usize, u64)>,
@@ -116,11 +118,22 @@ impl NLHERangeCFRTrainer {
         }
 
         NLHERangeCFRTrainer {
-            postflop, range_oop, range_ip,
+            postflop, range_oop, range_ip, board,
             pair_equity, active_oop, active_ip,
             init_reach_oop, init_reach_ip,
             nodes_oop: HashMap::new(), nodes_ip: HashMap::new(),
         }
+    }
+
+    /// アクティブな OOP コンボ (combo_idx, card_mask_u64) のスライス。
+    /// シリアライズ層が「学習結果に含まれる combo の集合」を知るために使う。
+    pub fn active_oop_combos(&self) -> &[(usize, u64)] {
+        &self.active_oop
+    }
+
+    /// アクティブな IP コンボ (combo_idx, card_mask_u64) のスライス。
+    pub fn active_ip_combos(&self) -> &[(usize, u64)] {
+        &self.active_ip
     }
 
     /// `iterations` 回 CFR を実行。

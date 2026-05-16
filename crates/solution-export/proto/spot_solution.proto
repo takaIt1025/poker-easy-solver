@@ -1,0 +1,64 @@
+syntax = "proto3";
+
+package poker_easy_solver.v1;
+
+// 1 スポット (= ボード固定の単一フロップ/ターン/リバー局面) の解。
+// Phase 3 段階ではフロップ単一スポットのみを扱う。
+
+message SpotMeta {
+  // 一意なスポット識別子 (例: "td9d6h_btn_vs_bb_srp")。
+  string spot_id = 1;
+
+  // ボードカード (0-51、rank * 4 + suit)。フロップ 3 枚 / ターン 4 枚 / リバー 5 枚。
+  repeated uint32 board = 2;
+
+  // ポットサイズ (chips)。
+  float pot = 3;
+
+  // IP / OOP の有効スタック (chips)。
+  float ip_stack = 4;
+  float oop_stack = 5;
+
+  // 利用可能アクションのラベル順 (例: ["Check", "Fold", "Call", "Bet33", "Bet75", "Bet150", "AllIn"])。
+  // InfosetStrategy.probs はこの順序に対応する。
+  repeated string action_labels = 6;
+
+  // OOP / IP のレンジ文字列 (equilab 風、例: "AA-22,AKs-A2s,...")。
+  string oop_range_text = 7;
+  string ip_range_text = 8;
+
+  // スキーマバージョン (このファイルの後方互換管理用)。
+  uint32 schema_version = 9;
+
+  // strategies フィールドの SHA256 (改竄/破損検出用)。
+  bytes checksum = 10;
+}
+
+// 1 つの (player, history, combo) に対応する戦略エントリ。
+message InfosetStrategy {
+  // "oop" または "ip"。
+  string player = 1;
+
+  // アクション履歴を Rust の `{:?}` 形式でそのまま保存 (例: "[Check, Bet(Pot75)]")。
+  // Flutter 側で復元するときの一意キー。
+  string history = 2;
+
+  // コンボインデックス (0-1325)。eval::Range の内部表現と一致。
+  uint32 combo_idx = 3;
+
+  // 各アクションへの確率分布。順序は SpotMeta.action_labels と同じ。
+  repeated float probs = 4 [packed = true];
+}
+
+// レンジ全体 (1326 要素の確率ベクトル)。
+message RangeVector {
+  repeated float weights = 1 [packed = true];
+}
+
+// SpotSolution: 1 つのスポットを完全に表す最上位メッセージ。
+message SpotSolution {
+  SpotMeta meta = 1;
+  RangeVector oop_range = 2;
+  RangeVector ip_range = 3;
+  repeated InfosetStrategy strategies = 4;
+}

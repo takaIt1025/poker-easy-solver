@@ -1,0 +1,20 @@
+[package]
+name = "solution-export"
+description = "Serialize CFR-trained NLHE postflop solutions to protobuf for Phase 4 (Flutter) consumption."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+prost = "0.13"
+sha2 = "0.10"
+eval = { path = "../eval" }
+game-nlhe = { path = "../game-nlhe" }
+nlhe-solver = { path = "../nlhe-solver" }
+
+[build-dependencies]
+prost-build = "0.13"
+
+[dev-dependencies]
+tempfile = "3"

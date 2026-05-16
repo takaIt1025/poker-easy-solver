@@ -39,6 +39,7 @@
 - [Outcome Sampling MCCFR](#5-アルゴリズム名)
 - [Overbet](#オーバーベット-overbet)
 - [Pair-iteration CFR / Range-based CFR](#pair-iteration-cfr--range-based-cfr)
+- [Protocol Buffers / prost / protoc](#55-シリアライズツールチェイン)
 - [Polarized / Merged](#ポラライズ--マージ-polarized--merged)
 - [Raise cap](#レイズキャップ-raise-cap)
 - [Range](#レンジ-range)
@@ -165,6 +166,22 @@ CFR の実行中の現在戦略 `σ^t` 自体は振動して均衡に収束し�
 | **Outcome Sampling MCCFR (OS-MCCFR)** | 1 トラジェクトリのみサンプリング。自分の行動もサンプルするため重要度補正が必要 |
 | **Chance Sampling MCCFR (CS-MCCFR)** | chance だけサンプリングし、両プレイヤーの行動は完全走査。最も保守的 |
 | **Deep CFR** | ニューラルネットで価値関数を近似する版。Brown 2019 |
+
+---
+
+## 5.5. シリアライズ・ツールチェイン
+
+### Protocol Buffers (protobuf)
+Google が策定した言語非依存のバイナリシリアライズ規格。`.proto` ファイルでスキーマ (型) を定義し、各言語のコード生成器でクラス/構造体に変換。`proto3` 構文と「フィールド番号を維持すれば後方互換」のルールで進化させる。Phase 4 (Flutter) で Rust ↔ Dart の解データ受け渡しに採用。
+
+### protoc
+Protocol Buffers の公式 CLI コンパイラ。`.proto` ファイルを各言語のソースコードに変換する。Rust の `prost-build` は内部でこれを呼び出す。`brew install protobuf` で導入。
+
+### prost / prost-build
+Rust 用 protobuf ライブラリ。`prost-build` を build.rs で呼ぶと protoc 経由で `.proto` → Rust 構造体を自動生成。`prost::Message` トレイトが `encode`/`decode` を提供。`derive(PartialEq, Clone, Debug)` 付きで round-trip 比較が容易。
+
+### SHA256 (checksum)
+任意バイト列から 32 byte のハッシュを生成するハッシュ関数 (SHA-2 ファミリ)。本プロジェクトでは `SpotSolution.strategies` の整合性検証 (改竄・破損検出) に使用。Rust 側は `sha2` クレート。
 
 ---
 
