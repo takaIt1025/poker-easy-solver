@@ -1,8 +1,13 @@
 /// 169 セルのポーカーハンドマトリクス Widget。
 ///
-/// 13x13 の格子で「ペア (対角) / suited (row > col の上三角) / offsuit
-/// (row < col の下三角)」を表示し、選択中アクションの確率を輝度
-/// (= 透明度) として `actionColors[selectedAction]` の濃淡で塗る。
+/// 配置 (GTO Wizard 系の慣習):
+/// - 左上 = AA、右下 = 22 (対角はペア)
+/// - 右上 (row < col) = suited
+/// - 左下 (row > col) = offsuit
+///
+/// row/col は 0..12 で、`rank_index = 12 - row` の関係。
+/// 選択中アクションの確率を輝度 (= 透明度) として `actionColors[selectedAction]`
+/// の濃淡で塗る。
 ///
 /// Phase 4 設計書 (`docs/phase4-design.md` セクション 4) の
 /// "169 セル ハンドマトリクス" の最小実装。
@@ -17,10 +22,10 @@ import '../proto/spot_solution.pb.dart';
 /// 169 個の固定セルに対し、同じ hand class (例: AA, AKs, AKo) に属する
 /// combo の戦略を平均したものを保持する。
 class HandCellData {
-  /// 0..12 (2 → A) に対応する行インデックス。
+  /// 0..12 に対応する行インデックス。**0 = A、12 = 2** (左上が AA)。
   final int row;
 
-  /// 0..12 (2 → A) に対応する列インデックス。
+  /// 0..12 に対応する列インデックス。**0 = A、12 = 2** (左上が AA)。
   final int col;
 
   /// 表示ラベル ("AA", "AKs", "AKo" など)。
@@ -198,11 +203,11 @@ class _HandMatrixPainter extends CustomPainter {
 /// 各 combo の `probs` 長は同じであるべき (異なる場合は最初の非空 probs に
 /// 合わせ、不足分は 0 として扱う)。
 ///
-/// 集約規則:
+/// 集約規則 (左上=AA, 右下=22, 右上=suited, 左下=offsuit):
 /// - combo_idx → 2 枚のカード (rank, suit) に展開
-/// - ペア: row=col=rank
-/// - suited (同スート): row=max(rank), col=min(rank) (= 上三角)
-/// - offsuit: row=min(rank), col=max(rank) (= 下三角)
+/// - ペア (rank r): row = col = 12 - r
+/// - suited (同スート): 高ランク → row、低ランク → col → 右上 (row < col)
+/// - offsuit: 高ランク → col、低ランク → row → 左下 (row > col)
 /// - 同じセルに集まった combo の probs を単純平均 (重み均等)
 ///
 /// 戻り値は常に 169 要素。該当 combo が無いセルは `actionFreqs` が
@@ -236,18 +241,20 @@ List<HandCellData> aggregateStrategiesToCells(
     final s2 = j % 4;
     final int row;
     final int col;
+    final hr = r1 > r2 ? r1 : r2; // 高ランク
+    final lr = r1 > r2 ? r2 : r1; // 低ランク
     if (r1 == r2) {
-      // ペア。
-      row = r1;
-      col = r1;
+      // ペア: row = col = 12 - rank
+      row = 12 - r1;
+      col = 12 - r1;
     } else if (s1 == s2) {
-      // suited: 高ランクを row に。
-      row = r1 > r2 ? r1 : r2;
-      col = r1 > r2 ? r2 : r1;
+      // suited (右上): 高ランクが row (上)、低ランクが col (右)
+      row = 12 - hr;
+      col = 12 - lr;
     } else {
-      // offsuit: 低ランクを row に。
-      row = r1 < r2 ? r1 : r2;
-      col = r1 < r2 ? r2 : r1;
+      // offsuit (左下): 低ランクが row (下)、高ランクが col (左)
+      row = 12 - lr;
+      col = 12 - hr;
     }
     final idx = row * 13 + col;
     counts[idx] += 1;
@@ -279,31 +286,35 @@ List<HandCellData> aggregateStrategiesToCells(
   return cells;
 }
 
-/// `combo_idx` (0..1325) → (i, j) (i < j, それぞれ 0..51)。
-/// `spot_repository.dart::formatComboIndex` と同じ C(52,2) 列挙順。
+/// `combo_idx` (0..1325) → (low, high) (low < high, それぞれ 0..51)。
+/// Rust 側 `eval::range::index_to_combo` と同じ規約: `idx = h*(h-1)/2 + l`。
+/// `mobile/test/combo_index_golden_test.dart` でゴールデン値を保護。
 (int, int)? _comboIndexToCards(int comboIdx) {
-  var c = 0;
-  for (var i = 0; i < 52; i++) {
-    for (var j = i + 1; j < 52; j++) {
-      if (c == comboIdx) return (i, j);
-      c++;
-    }
+  if (comboIdx < 0 || comboIdx >= 1326) return null;
+  var higher = 1;
+  while (higher * (higher - 1) ~/ 2 <= comboIdx) {
+    higher++;
   }
-  return null;
+  higher--;
+  final lower = comboIdx - higher * (higher - 1) ~/ 2;
+  return (lower, higher);
 }
 
 /// (row, col) → "AA" / "AKs" / "AKo" のような hand class ラベル。
+/// 座標: 左上=AA(0,0)、右下=22(12,12)。`row` が `col` 未満なら suited (右上)、
+/// 超過なら offsuit (左下)。
 String _cellLabel(int row, int col) {
   const ranks = '23456789TJQKA';
+  String rankAt(int idx) => ranks[12 - idx];
   if (row == col) {
-    final r = ranks[row];
+    final r = rankAt(row);
     return '$r$r';
   }
-  // 仕様:
-  //   suited は row > col (上三角): row が高ランク。
-  //   offsuit は row < col (下三角): col が高ランク。
-  final high = row > col ? ranks[row] : ranks[col];
-  final low = row > col ? ranks[col] : ranks[row];
-  final suffix = row > col ? 's' : 'o';
+  // 高ランクは min(row, col) のセル、低ランクは max(row, col) のセル。
+  final hi = row < col ? row : col;
+  final lo = row < col ? col : row;
+  final high = rankAt(hi);
+  final low = rankAt(lo);
+  final suffix = row < col ? 's' : 'o';
   return '$high$low$suffix';
 }
