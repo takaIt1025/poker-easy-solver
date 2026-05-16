@@ -85,7 +85,7 @@ impl Default for GameConfig {
             effective_stack: 95,
             raise_cap: 1,
             ip_bet_sizes: vec![BetSize::Pot33, BetSize::Pot75, BetSize::Pot150],
-            oop_bet_sizes: vec![BetSize::Pot33, BetSize::Pot75],
+            oop_bet_sizes: vec![BetSize::Pot33, BetSize::Pot75, BetSize::Pot150],
         }
     }
 }
@@ -466,11 +466,11 @@ mod tests {
     fn legal_actions_initial_oop() {
         let g = default_game();
         let actions = g.legal_actions(&[]);
-        // OOP: Check, Bet33, Bet75 (Bet150 なし), AllIn
+        // OOP: Check, Bet33, Bet75, Bet150, AllIn
         assert!(actions.contains(&Action::Check));
         assert!(actions.contains(&Action::Bet(BetSize::Pot33)));
         assert!(actions.contains(&Action::Bet(BetSize::Pot75)));
-        assert!(!actions.contains(&Action::Bet(BetSize::Pot150))); // OOP は 150% なし
+        assert!(actions.contains(&Action::Bet(BetSize::Pot150))); // デフォルト設定に追加
         assert!(actions.contains(&Action::AllIn));
         assert!(!actions.contains(&Action::Fold));
         assert!(!actions.contains(&Action::Call));
