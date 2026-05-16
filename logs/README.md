@@ -8,6 +8,7 @@
 
 時系列順 (新しい順):
 
+- [2026-05-16-21-phase3-stage-1-and-2.md](2026-05-16-21-phase3-stage-1-and-2.md) — Phase 3 Stage 1+2 完了 (Kuhn + Leduc の Rust 移植、21 テスト全パス)
 - [2026-05-16-20-sampling-article-and-wrap-up.md](2026-05-16-20-sampling-article-and-wrap-up.md) — サンプリング解説記事 + Phase 2 拡張完成総括
 - [2026-05-16-19-three-algorithms-plot.md](2026-05-16-19-three-algorithms-plot.md) — Vanilla / CFR+ / MCCFR の 3 アルゴリズム比較プロット
 - [2026-05-16-18-subagent-results.md](2026-05-16-18-subagent-results.md) — 並列 subagent (Phase 3 設計 + CFR+ 調査) の成果統合
