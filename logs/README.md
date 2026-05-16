@@ -8,6 +8,7 @@
 
 時系列順 (新しい順):
 
+- [2026-05-16-06-glossary.md](2026-05-16-06-glossary.md) — 用語集 (glossary.md) の追加と運用ルール策定
 - [2026-05-16-05-kuhn-game.md](2026-05-16-05-kuhn-game.md) — Kuhn Poker ゲーム木の実装とテスト
 - [2026-05-16-04-zinkevich-paper-note.md](2026-05-16-04-zinkevich-paper-note.md) — Zinkevich 2007 (CFR原論文) の要点メモを追加
 - [2026-05-16-03-commit-language-jp.md](2026-05-16-03-commit-language-jp.md) — コミット/プッシュ言語規約を日本語に変更
