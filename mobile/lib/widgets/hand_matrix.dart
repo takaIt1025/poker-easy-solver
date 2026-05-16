@@ -45,20 +45,19 @@ class HandCellData {
 }
 
 /// 169 セル ハンドマトリクス Widget。
+///
+/// 各セルは混合戦略を **横方向の積み上げ帯** で表示する
+/// (GTO Wizard 系の慣習): 左から `actionFreqs[i]` の幅で `actionColors[i]` を
+/// 塗り、合計幅 = セル幅 = 100%。
 class HandMatrix extends StatelessWidget {
   /// 1326 combos の戦略を 169 セル に集約したデータ。
-  /// 各セルは 6 combo (ペア) / 4 combo (suited) / 12 combo (offsuit) の
-  /// 重み付き平均だが、現状は単純平均。
   final List<HandCellData> cells;
 
   /// マトリクス全体の正方形サイズ (px)。
   final double size;
 
-  /// 選択中アクションのインデックス (0..probs.length-1)。
-  /// セルの色は `cell.actionFreqs[selectedAction]` を輝度として使う。
-  final int selectedAction;
-
   /// アクション別の色 (例: [Colors.grey, Colors.green, ...])。
+  /// `cell.actionFreqs[i]` を `actionColors[i]` で塗る。
   /// 長さは `cell.actionFreqs.length` 以上を期待する。
   final List<Color> actionColors;
 
@@ -69,15 +68,12 @@ class HandMatrix extends StatelessWidget {
     super.key,
     required this.cells,
     required this.size,
-    required this.selectedAction,
     required this.actionColors,
     this.onCellTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    // CustomPainter で 169 セルを 1 回ずつ drawRect する。
-    // タップ判定は GestureDetector + 座標 → (row, col) 変換で処理する。
     return SizedBox(
       width: size,
       height: size,
@@ -92,8 +88,6 @@ class HandMatrix extends StatelessWidget {
                 final row = (details.localPosition.dy / cellSize)
                     .floor()
                     .clamp(0, 12);
-                // cells は row-major 順なので index = row * 13 + col
-                // とは限らない (任意順) ため線形探索で安全に取り出す。
                 for (final cell in cells) {
                   if (cell.row == row && cell.col == col) {
                     onCellTap!(cell);
@@ -105,7 +99,6 @@ class HandMatrix extends StatelessWidget {
           child: CustomPaint(
             painter: _HandMatrixPainter(
               cells: cells,
-              selectedAction: selectedAction,
               actionColors: actionColors,
             ),
             size: Size(size, size),
@@ -118,12 +111,10 @@ class HandMatrix extends StatelessWidget {
 
 class _HandMatrixPainter extends CustomPainter {
   final List<HandCellData> cells;
-  final int selectedAction;
   final List<Color> actionColors;
 
   _HandMatrixPainter({
     required this.cells,
-    required this.selectedAction,
     required this.actionColors,
   });
 
@@ -136,59 +127,82 @@ class _HandMatrixPainter extends CustomPainter {
       ..color = Colors.black54
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.5;
+    final emptyPaint = Paint()..color = const Color(0xFF2A2A2A);
 
     for (final cell in cells) {
       final left = cell.col * cellW;
       final top = cell.row * cellH;
       final rect = Rect.fromLTWH(left, top, cellW, cellH);
 
-      // 輝度 (= 透明度) の決定: 選択中アクションの確率を 0..1 に clamp。
-      final freq = (selectedAction >= 0 &&
-              selectedAction < cell.actionFreqs.length)
-          ? cell.actionFreqs[selectedAction].clamp(0.0, 1.0)
-          : 0.0;
+      if (cell.actionFreqs.isEmpty) {
+        // 該当 combo が無いセル: 暗灰色で埋めるのみ。
+        canvas.drawRect(rect, emptyPaint);
+        canvas.drawRect(rect, borderPaint);
+        _drawLabel(canvas, cell.label, rect, cellH, Colors.white38);
+        continue;
+      }
 
-      // 色の決定: selectedAction が actionColors の範囲外なら灰色にフォールバック。
-      final baseColor = (selectedAction >= 0 &&
-              selectedAction < actionColors.length)
-          ? actionColors[selectedAction]
-          : Colors.grey;
+      // 混合戦略を「左から右」に積み上げ表示。
+      // 浮動小数誤差を吸収するため最後のアクションでセル右端まで埋める。
+      double xCursor = left;
+      final n = cell.actionFreqs.length;
+      for (var i = 0; i < n; i++) {
+        final freq = cell.actionFreqs[i].clamp(0.0, 1.0);
+        final color = i < actionColors.length
+            ? actionColors[i]
+            : Colors.grey;
+        final segmentW = (i == n - 1)
+            ? (left + cellW - xCursor)
+            : cellW * freq;
+        if (segmentW > 0) {
+          canvas.drawRect(
+            Rect.fromLTWH(xCursor, top, segmentW, cellH),
+            Paint()..color = color,
+          );
+        }
+        xCursor += cellW * freq;
+      }
 
-      // 背景は白、selectedAction の確率が高いほど baseColor が濃く乗る。
-      // Color.lerp(背景, baseColor, freq) で単純な輝度ヒートマップに。
-      final fillColor =
-          Color.lerp(Colors.white, baseColor, freq) ?? baseColor;
-
-      canvas.drawRect(rect, Paint()..color = fillColor);
       canvas.drawRect(rect, borderPaint);
-
-      // ラベルをセル中央に描画。
-      final textPainter = TextPainter(
-        text: TextSpan(
-          text: cell.label,
-          style: TextStyle(
-            // 輝度が高い = baseColor が濃い → 視認性のため白文字に切り替え。
-            color: freq > 0.5 ? Colors.white : Colors.black87,
-            fontSize: cellH * 0.32,
-            fontFamily: 'monospace',
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout(maxWidth: cellW);
-      final offset = Offset(
-        left + (cellW - textPainter.width) / 2,
-        top + (cellH - textPainter.height) / 2,
-      );
-      textPainter.paint(canvas, offset);
+      // ラベルはセル中央に白文字 (背景がカラフルなので)。
+      _drawLabel(canvas, cell.label, rect, cellH, Colors.white);
     }
+  }
+
+  void _drawLabel(
+    Canvas canvas,
+    String label,
+    Rect rect,
+    double cellH,
+    Color textColor,
+  ) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: TextStyle(
+          color: textColor,
+          fontSize: cellH * 0.32,
+          fontFamily: 'monospace',
+          fontWeight: FontWeight.w600,
+          shadows: const [
+            Shadow(color: Colors.black87, blurRadius: 1.5),
+          ],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: rect.width);
+    tp.paint(
+      canvas,
+      Offset(
+        rect.left + (rect.width - tp.width) / 2,
+        rect.top + (rect.height - tp.height) / 2,
+      ),
+    );
   }
 
   @override
   bool shouldRepaint(covariant _HandMatrixPainter old) {
-    // 参照同値なら差分なし。中身の比較は呼び出し側で StatelessWidget の
-    // 再ビルドに任せる。
     return !identical(old.cells, cells) ||
-        old.selectedAction != selectedAction ||
         !identical(old.actionColors, actionColors);
   }
 }

@@ -106,7 +106,6 @@ class _HandMatrixDemoState extends State<HandMatrixDemo> {
                     child: HandMatrix(
                       cells: _cells,
                       size: side,
-                      selectedAction: _selected,
                       actionColors: _colors,
                       onCellTap: (cell) => setState(() => _tapped = cell),
                     ),

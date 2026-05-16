@@ -74,22 +74,36 @@ class SpotDetailScreen extends StatefulWidget {
 }
 
 class _SpotDetailScreenState extends State<SpotDetailScreen> {
-  int _selectedAction = 0;
-
-  static const _actionPalette = <Color>[
-    Colors.grey,
-    Colors.lightGreen,
-    Colors.green,
-    Colors.deepOrange,
-    Colors.red,
-    Colors.purple,
-    Colors.blue,
-  ];
+  /// アクションラベル → 色のマッピング (GTO Wizard 慣習)。
+  /// Check/Fold/Call = 緑系 (受動)、Bet 小〜大 = 黄→赤、AllIn = 濃赤/紫。
+  Color _colorForAction(String label) {
+    switch (label) {
+      case 'Check':
+        return const Color(0xFF2E7D32); // 濃緑
+      case 'Call':
+        return const Color(0xFF66BB6A); // 緑
+      case 'Fold':
+        return const Color(0xFF455A64); // ブルーグレー
+      case 'Bet33':
+        return const Color(0xFFF9A825); // 黄
+      case 'Bet75':
+        return const Color(0xFFEF6C00); // オレンジ
+      case 'Bet150':
+        return const Color(0xFFC62828); // 赤
+      case 'Raise':
+        return const Color(0xFFAD1457); // 濃ピンク
+      case 'AllIn':
+        return const Color(0xFF6A1B9A); // 紫
+      default:
+        return Colors.grey;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final meta = widget.spot.meta;
     final rootLabels = meta.actionLabels;
+    final colors = rootLabels.map(_colorForAction).toList();
 
     final rootStrategies = widget.spot.strategies
         .where((s) => s.player == 'oop' && s.history == '[]')
@@ -107,34 +121,45 @@ class _SpotDetailScreenState extends State<SpotDetailScreen> {
           children: [
             _metaBlock(meta),
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (var i = 0; i < rootLabels.length; i++)
-                  ChoiceChip(
-                    label: Text(rootLabels[i]),
-                    selected: _selectedAction == i,
-                    onSelected: (_) => setState(() => _selectedAction = i),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
             Center(
               child: HandMatrix(
                 cells: cells,
                 size: matrixSize,
-                selectedAction: _selectedAction,
-                actionColors: _actionPalette,
+                actionColors: colors,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
+            _legend(rootLabels, colors),
+            const SizedBox(height: 8),
             Text(
-              'OOP ルート (${rootStrategies.length} combo) — 選択中: ${rootLabels[_selectedAction]}',
+              'OOP ルート (${rootStrategies.length} combo) の混合戦略',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _legend(List<String> labels, List<Color> colors) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        for (var i = 0; i < labels.length; i++)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 14,
+                height: 14,
+                color: colors[i],
+              ),
+              const SizedBox(width: 4),
+              Text(labels[i], style: const TextStyle(fontSize: 12)),
+            ],
+          ),
+      ],
     );
   }
 
