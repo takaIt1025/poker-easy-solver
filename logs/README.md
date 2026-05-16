@@ -8,6 +8,7 @@
 
 時系列順 (新しい順):
 
+- [2026-05-16-05-kuhn-game.md](2026-05-16-05-kuhn-game.md) — Kuhn Poker ゲーム木の実装とテスト
 - [2026-05-16-04-zinkevich-paper-note.md](2026-05-16-04-zinkevich-paper-note.md) — Zinkevich 2007 (CFR原論文) の要点メモを追加
 - [2026-05-16-03-commit-language-jp.md](2026-05-16-03-commit-language-jp.md) — コミット/プッシュ言語規約を日本語に変更
 - [2026-05-16-02-python-skeleton.md](2026-05-16-02-python-skeleton.md) — Python パッケージスケルトン (pyproject, src layout, dev deps)
