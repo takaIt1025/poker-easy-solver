@@ -49,7 +49,10 @@ class HandCellData {
 /// 各セルは混合戦略を **横方向の積み上げ帯** で表示する
 /// (GTO Wizard 系の慣習): 左から `actionFreqs[i]` の幅で `actionColors[i]` を
 /// 塗り、合計幅 = セル幅 = 100%。
-class HandMatrix extends StatelessWidget {
+///
+/// マウスホバー (デスクトップ) または タップ (モバイル) で
+/// セルの詳細データ (ラベル + 各アクション %) をフロートパネルで表示する。
+class HandMatrix extends StatefulWidget {
   /// 1326 combos の戦略を 169 セル に集約したデータ。
   final List<HandCellData> cells;
 
@@ -58,10 +61,13 @@ class HandMatrix extends StatelessWidget {
 
   /// アクション別の色 (例: [Colors.grey, Colors.green, ...])。
   /// `cell.actionFreqs[i]` を `actionColors[i]` で塗る。
-  /// 長さは `cell.actionFreqs.length` 以上を期待する。
   final List<Color> actionColors;
 
-  /// セルタップ時のコールバック (オプション)。
+  /// アクション別のラベル (例: ["Check", "Bet33", ...])。
+  /// データウィンドウの行表示に使う。未指定なら "act{i}" とフォールバック。
+  final List<String>? actionLabels;
+
+  /// セルタップ時のコールバック (オプション、データウィンドウ表示とは独立)。
   final void Function(HandCellData)? onCellTap;
 
   const HandMatrix({
@@ -69,40 +75,94 @@ class HandMatrix extends StatelessWidget {
     required this.cells,
     required this.size,
     required this.actionColors,
+    this.actionLabels,
     this.onCellTap,
   });
 
   @override
+  State<HandMatrix> createState() => _HandMatrixState();
+}
+
+class _HandMatrixState extends State<HandMatrix> {
+  /// 現在フォーカス中のセル座標 (ホバー or タップで設定、外で null)。
+  (int, int)? _focus;
+
+  HandCellData? _findCell(int row, int col) {
+    for (final c in widget.cells) {
+      if (c.row == row && c.col == col) return c;
+    }
+    return null;
+  }
+
+  void _updateFocus(Offset local) {
+    final cs = widget.size / 13;
+    final col = (local.dx / cs).floor().clamp(0, 12);
+    final row = (local.dy / cs).floor().clamp(0, 12);
+    if (_focus != (row, col)) {
+      setState(() => _focus = (row, col));
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: size,
-      height: size,
-      child: GestureDetector(
-        onTapUp: onCellTap == null
-            ? null
-            : (details) {
-                final cellSize = size / 13;
-                final col = (details.localPosition.dx / cellSize)
-                    .floor()
-                    .clamp(0, 12);
-                final row = (details.localPosition.dy / cellSize)
-                    .floor()
-                    .clamp(0, 12);
-                for (final cell in cells) {
-                  if (cell.row == row && cell.col == col) {
-                    onCellTap!(cell);
-                    return;
-                  }
-                }
-              },
-        child: RepaintBoundary(
-          child: CustomPaint(
-            painter: _HandMatrixPainter(
-              cells: cells,
-              actionColors: actionColors,
-            ),
-            size: Size(size, size),
+      width: widget.size,
+      height: widget.size,
+      child: MouseRegion(
+        onHover: (e) => _updateFocus(e.localPosition),
+        onExit: (_) => setState(() => _focus = null),
+        child: GestureDetector(
+          onTapDown: (details) {
+            _updateFocus(details.localPosition);
+            if (widget.onCellTap != null) {
+              final cs = widget.size / 13;
+              final col = (details.localPosition.dx / cs).floor().clamp(0, 12);
+              final row = (details.localPosition.dy / cs).floor().clamp(0, 12);
+              final cell = _findCell(row, col);
+              if (cell != null) widget.onCellTap!(cell);
+            }
+          },
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              RepaintBoundary(
+                child: CustomPaint(
+                  painter: _HandMatrixPainter(
+                    cells: widget.cells,
+                    actionColors: widget.actionColors,
+                    focus: _focus,
+                  ),
+                  size: Size(widget.size, widget.size),
+                ),
+              ),
+              if (_focus != null) _buildHoverPanel(),
+            ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// セル右上 (右端なら左に折り返し) にフロートパネルを表示。
+  Widget _buildHoverPanel() {
+    final (row, col) = _focus!;
+    final cell = _findCell(row, col);
+    if (cell == null) return const SizedBox.shrink();
+    final cs = widget.size / 13;
+    const panelW = 200.0;
+    final showRight = col < 7;
+    final left = showRight ? col * cs + cs + 4 : col * cs - panelW - 4;
+    final showBelow = row < 7;
+    final topAnchor = showBelow ? row * cs + cs * 0.2 : row * cs - 8;
+    return Positioned(
+      left: left.clamp(-panelW * 0.2, widget.size + panelW * 0.2),
+      top: topAnchor,
+      width: panelW,
+      child: IgnorePointer(
+        child: _HoverPanel(
+          cell: cell,
+          actionLabels: widget.actionLabels,
+          actionColors: widget.actionColors,
         ),
       ),
     );
@@ -112,10 +172,12 @@ class HandMatrix extends StatelessWidget {
 class _HandMatrixPainter extends CustomPainter {
   final List<HandCellData> cells;
   final List<Color> actionColors;
+  final (int, int)? focus;
 
   _HandMatrixPainter({
     required this.cells,
     required this.actionColors,
+    this.focus,
   });
 
   @override
@@ -167,6 +229,19 @@ class _HandMatrixPainter extends CustomPainter {
       // ラベルはセル中央に白文字 (背景がカラフルなので)。
       _drawLabel(canvas, cell.label, rect, cellH, Colors.white);
     }
+
+    // フォーカス中セルにアウトラインを描画。
+    if (focus != null) {
+      final (fr, fc) = focus!;
+      final r = Rect.fromLTWH(fc * cellW, fr * cellH, cellW, cellH);
+      canvas.drawRect(
+        r.deflate(0.5),
+        Paint()
+          ..color = const Color(0xFF34D399)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+    }
   }
 
   void _drawLabel(
@@ -203,7 +278,105 @@ class _HandMatrixPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _HandMatrixPainter old) {
     return !identical(old.cells, cells) ||
-        !identical(old.actionColors, actionColors);
+        !identical(old.actionColors, actionColors) ||
+        old.focus != focus;
+  }
+}
+
+// ============================================================================
+// データウィンドウ (ホバー/タップ時に表示)
+// ============================================================================
+
+class _HoverPanel extends StatelessWidget {
+  final HandCellData cell;
+  final List<String>? actionLabels;
+  final List<Color> actionColors;
+
+  const _HoverPanel({
+    required this.cell,
+    required this.actionLabels,
+    required this.actionColors,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isEmpty = cell.actionFreqs.isEmpty;
+    return Material(
+      elevation: 8,
+      borderRadius: BorderRadius.circular(8),
+      color: const Color(0xFF1A1A1A),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.white24, width: 1),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              cell.label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                fontFamily: 'monospace',
+              ),
+            ),
+            const SizedBox(height: 6),
+            if (isEmpty)
+              Text(
+                'レンジ外\n(該当コンボなし)',
+                style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.7), fontSize: 11),
+              )
+            else
+              ..._buildRows(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildRows() {
+    final rows = <Widget>[];
+    for (var i = 0; i < cell.actionFreqs.length; i++) {
+      final label = (actionLabels != null && i < actionLabels!.length)
+          ? actionLabels![i]
+          : 'act$i';
+      final color = i < actionColors.length ? actionColors[i] : Colors.grey;
+      final pct = cell.actionFreqs[i] * 100;
+      rows.add(Padding(
+        padding: const EdgeInsets.symmetric(vertical: 1),
+        child: Row(
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(color: Colors.white70, fontSize: 11),
+              ),
+            ),
+            Text(
+              '${pct.toStringAsFixed(1)}%',
+              style: TextStyle(
+                color: pct >= 1.0 ? Colors.white : Colors.white.withValues(alpha: 0.5),
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                fontFamily: 'monospace',
+              ),
+            ),
+          ],
+        ),
+      ));
+    }
+    return rows;
   }
 }
 

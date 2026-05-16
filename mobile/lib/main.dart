@@ -388,6 +388,7 @@ class SpotDetailScreen extends StatelessWidget {
                     cells: cells,
                     size: size,
                     actionColors: colors,
+                    actionLabels: rootLabels,
                   ),
                 );
               },
