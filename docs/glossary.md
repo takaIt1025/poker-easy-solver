@@ -14,7 +14,7 @@
 - [Blocker](#ブロッカー-blocker)
 - [Board texture](#ボードテクスチャー-board-texture)
 - [c-bet (Continuation bet)](#c-bet-continuation-bet)
-- [CFR / CFR+ / MCCFR / Deep CFR](#5-アルゴリズム名)
+- [CFR / CFR+ / DCFR / MCCFR / Deep CFR](#5-アルゴリズム名)
 - [Chance Sampling MCCFR](#5-アルゴリズム名)
 - [Combo](#コンボ-combo)
 - [Counterfactual regret](#反実仮想後悔-counterfactual-regret)
@@ -159,6 +159,7 @@ CFR の実行中の現在戦略 `σ^t` 自体は振動して均衡に収束し�
 | **CFR** | Counterfactual Regret Minimization。Zinkevich 2007 の元祖アルゴリズム |
 | **Vanilla CFR** | CFR の素朴な実装。毎反復でゲーム木全体を完全走査する版。サンプリングしないため小〜中規模ゲームでは精度が高く決定的に収束する。本プロジェクトの Phase 1 で実装 |
 | **CFR+** | 累積後悔の負値を 0 にクリップする改良版。Tammelin 2014。収束が速い |
+| **Discounted CFR (DCFR)** | 累積後悔と平均戦略をそれぞれ別の指数 (α, β, γ) で discount する一般化。Brown & Sandholm 2019。標準パラメタは (1.5, 0, 2)。CFR+ の "負後悔即 0" を「`t^β/(t^β+1)` 倍」に緩和し、平均戦略は古い寄与を `((t-1)/t)^γ` で減衰させる |
 | **MCCFR** | Monte Carlo CFR (Lanctot 2009)。木全体を辿らず行動・チャンスをサンプリングする版。大規模ゲーム向け。下記の 4 バリアントがある |
 | **External Sampling MCCFR (ES-MCCFR)** | MCCFR の最も実用的なバリアント。chance + 相手の行動をサンプリング、自分の行動だけ全列挙。1 反復が O(深さ × 自アクション) で済む |
 | **Outcome Sampling MCCFR (OS-MCCFR)** | 1 トラジェクトリのみサンプリング。自分の行動もサンプルするため重要度補正が必要 |
