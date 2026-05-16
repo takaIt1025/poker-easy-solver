@@ -1,0 +1,10 @@
+[package]
+name = "eval"
+description = "Card / range / hand evaluation primitives for NLHE postflop solver."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+thiserror = "1"
